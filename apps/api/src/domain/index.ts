@@ -5,3 +5,4 @@ export * from './shop';
 export * from './challenge';
 export * from './riddle';
 export * from './fork';
+export * from './bargain';

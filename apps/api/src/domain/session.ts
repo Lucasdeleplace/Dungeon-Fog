@@ -30,6 +30,13 @@ export interface PendingForkMeta {
   b: PendingForkOption;
 }
 
+export interface PendingBargainMeta {
+  costGold: number;
+  healHp: number;
+  acceptLine: string;
+  refuseLine: string;
+}
+
 export interface SessionState {
   id: string;
   floor: number;
@@ -54,6 +61,7 @@ export interface SessionState {
   pendingRiddleMeta: PendingRiddleMeta | null;
   /** Effets du carrefour — jamais exposés au client. */
   pendingForkMeta: PendingForkMeta | null;
+  pendingBargainMeta: PendingBargainMeta | null;
   keySpawned: boolean;
   oracleUsedThisFloor: boolean;
   roomsExplored: number;
@@ -104,6 +112,7 @@ export function createEmptySession(id: string): SessionState {
     pendingEvent: null,
     pendingRiddleMeta: null,
     pendingForkMeta: null,
+    pendingBargainMeta: null,
     keySpawned: false,
     oracleUsedThisFloor: false,
     roomsExplored: 0,
@@ -129,6 +138,7 @@ export function initFloorGrid(session: SessionState): void {
   session.pendingEvent = null;
   session.pendingRiddleMeta = null;
   session.pendingForkMeta = null;
+  session.pendingBargainMeta = null;
   session.gameOver = false;
   session.oracleUsedThisFloor = false;
   session.riddleUsedThisFloor = false;

@@ -6,6 +6,7 @@ import { guaranteeKeyEvent } from '../../domain/key-guarantee';
 import { localChallenge, normalizeChallenge } from '../../domain/challenge';
 import { localRiddle, normalizeRiddle } from '../../domain/riddle';
 import { localFork, normalizeFork } from '../../domain/fork';
+import { localBargain, normalizeBargain } from '../../domain/bargain';
 
 export interface DmResult<T = Record<string, unknown>> {
   data: T;
@@ -191,6 +192,11 @@ Carrefour narratif dans « ${session.floorTheme} ».
 Propose 2 choix avec effets: gold|heal|damage|curse et value numérique.
 Format: {"title":"...","prompt":"1 phrase","dm_whisper":"...","choice_a":{"label":"...","effect":"gold","value":8,"result":"phrase"},"choice_b":{"label":"...","effect":"damage","value":12,"result":"phrase"}}`;
     }
+    if (kind === 'BARGAIN') {
+      return `${base}
+Le joueur agonise (PV bas) dans « ${session.floorTheme} ». Propose un pacte de miséricorde.
+Format: {"title":"Pacte…","pitch":"offre claire","cost_gold":8,"heal_hp":22,"refuse_line":"phrase si refus","accept_line":"phrase si accepté","dm_whisper":"murmure"}`;
+    }
     return `${base}\nÉtat: ${snap}\nFormat: {"line":"..."}`;
   }
 
@@ -272,6 +278,9 @@ Format: {"title":"...","prompt":"1 phrase","dm_whisper":"...","choice_a":{"label
     if (kind === 'FORK') {
       return localFork();
     }
+    if (kind === 'BARGAIN') {
+      return localBargain(session);
+    }
     return { line: 'Le Maître observe en silence.' };
   }
 
@@ -348,6 +357,21 @@ Format: {"title":"...","prompt":"1 phrase","dm_whisper":"...","choice_a":{"label
         dm_whisper: publicEvent.dmWhisper,
         choice_a: meta.a,
         choice_b: meta.b,
+      };
+    }
+    if (kind === 'BARGAIN') {
+      const normalized = normalizeBargain(raw, session);
+      if (!normalized) {
+        return localBargain(session);
+      }
+      return {
+        title: normalized.publicEvent.title,
+        pitch: String(raw.pitch || 'Or contre sang.'),
+        cost_gold: normalized.meta.costGold,
+        heal_hp: normalized.meta.healHp,
+        refuse_line: normalized.meta.refuseLine,
+        accept_line: normalized.meta.acceptLine,
+        dm_whisper: normalized.publicEvent.dmWhisper,
       };
     }
     return raw;

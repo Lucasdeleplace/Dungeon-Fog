@@ -44,9 +44,16 @@ export function useGameSession() {
   );
 
   const resolve = useCallback(
-    (choice: ResolveChoice, riddleChoice?: number, forkChoice?: number) => {
+    (
+      choice: ResolveChoice,
+      riddleChoice?: number,
+      forkChoice?: number,
+      bargainChoice?: 'accept' | 'refuse',
+    ) => {
       if (!state) return Promise.reject();
-      return run(() => gameApi.resolve(state.id, choice, riddleChoice, forkChoice));
+      return run(() =>
+        gameApi.resolve(state.id, choice, riddleChoice, forkChoice, bargainChoice),
+      );
     },
     [run, state],
   );

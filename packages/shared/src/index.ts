@@ -64,6 +64,9 @@ export interface RoomEvent {
   riddleChoices?: string[];
   /** Présent si type === 'FORK' — libellés seuls. */
   forkChoices?: string[];
+  /** Présent si type === 'BARGAIN'. */
+  bargainCost?: number;
+  bargainHeal?: number;
 }
 
 export interface GameBuffs {
@@ -145,6 +148,8 @@ export interface ResolveRequest {
   riddleChoice?: number;
   /** Index 0|1 pour un carrefour. */
   forkChoice?: number;
+  /** Accepter ou refuser un pacte. */
+  bargainChoice?: 'accept' | 'refuse';
 }
 
 export interface DmRequest {

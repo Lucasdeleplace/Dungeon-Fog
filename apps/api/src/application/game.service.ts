@@ -48,6 +48,7 @@ import {
 } from '../domain/challenge';
 import { applyRiddleAnswer, normalizeRiddle } from '../domain/riddle';
 import { applyForkChoice, normalizeFork } from '../domain/fork';
+import { applyBargainChoice, normalizeBargain } from '../domain/bargain';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -252,6 +253,7 @@ export class GameService {
     choice: ResolveChoice,
     riddleChoice?: number,
     forkChoice?: number,
+    bargainChoice?: 'accept' | 'refuse',
   ): Promise<PublicGameState> {
     const session = this.require(id);
     const event = session.pendingEvent;
@@ -298,6 +300,19 @@ export class GameService {
       return toPublicState(session);
     }
 
+    if (event.type === 'BARGAIN') {
+      const meta = session.pendingBargainMeta;
+      if (!meta) throw new BadRequestException('Pacte invalide');
+      if (bargainChoice !== 'accept' && bargainChoice !== 'refuse') {
+        throw new BadRequestException('Accepter ou refuser le pacte');
+      }
+      applyBargainChoice(session, meta, bargainChoice);
+      session.pendingEvent = null;
+      session.pendingBargainMeta = null;
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
     let action: string = choice;
     if (choice === 'flee') {
       if (session.buffs.nextFleeFree) {
@@ -333,13 +348,14 @@ export class GameService {
       session.lastSource = source;
       appendChronicle(session, `💀 ${String(data.epitaph)}`);
     } else {
+      const bargained = await this.maybeBargain(session);
       const { data } = await this.dm.askDm(session, 'NARRATION', {
         action,
         title: event.title,
         type: event.type,
       });
       if (data.line) appendChronicle(session, `🎭 ${String(data.line)}`);
-      if (choice !== 'flee') {
+      if (!bargained && choice !== 'flee') {
         const forked = await this.maybeFork(session);
         if (!forked) await this.maybeOfferRiddle(session);
       }
@@ -474,6 +490,38 @@ export class GameService {
 
     this.store.save(session);
     return toPublicState(session);
+  }
+
+  private async maybeBargain(
+    session: ReturnType<typeof this.require>,
+  ): Promise<boolean> {
+    if (
+      session.bargainUsedThisFloor ||
+      session.gameOver ||
+      session.pendingEvent ||
+      session.hp > 25 ||
+      session.hp <= 0 ||
+      session.gold < 4
+    ) {
+      return false;
+    }
+
+    session.bargainUsedThisFloor = true;
+    const { data, source } = await this.dm.askDm(session, 'BARGAIN', {});
+    session.lastSource = source;
+    const normalized = normalizeBargain(data, session);
+    if (!normalized) {
+      appendChronicle(session, '🕯️ Le Maître retire son pacte — trop pauvre.');
+      return false;
+    }
+
+    session.pendingEvent = normalized.publicEvent;
+    session.pendingBargainMeta = normalized.meta;
+    appendChronicle(
+      session,
+      `🕯️ Pacte proposé : ${normalized.meta.costGold}◇ pour +${normalized.meta.healHp} PV`,
+    );
+    return true;
   }
 
   private async maybeFork(

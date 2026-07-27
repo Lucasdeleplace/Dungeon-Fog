@@ -28,6 +28,10 @@ export class ResolveDto {
   @Min(0)
   @Max(1)
   forkChoice?: number;
+
+  @IsOptional()
+  @IsIn(['accept', 'refuse'])
+  bargainChoice?: 'accept' | 'refuse';
 }
 
 export class DmDto {

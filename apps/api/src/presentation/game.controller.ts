@@ -37,6 +37,7 @@ export class GameController {
       body.choice,
       body.riddleChoice,
       body.forkChoice,
+      body.bargainChoice,
     );
     return { state };
   }
