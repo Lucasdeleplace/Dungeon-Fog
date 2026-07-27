@@ -13,12 +13,11 @@ export function GameApp() {
             Dungeon <span>Fog</span>
           </h1>
           <p className="lead">
-            Architecture n-tier : le Maître IA tourne côté API NestJS. Explorez,
-            trouvez la clé, survivez aux étages.
+            Le Maître IA invente chaque étage, commente vos pas et juge vos choix.
+            Explorez la grille, trouvez la clé, sortez vivant.
           </p>
-      <p className="hint">
-            En local, l’API tourne sur le même origine via proxy. En prod (GitHub Pages),
-            configure <code>VITE_API_URL</code> vers ton API hébergée.
+          <p className="hint">
+            Sans clé Gemini côté serveur, la partie continue avec le Maître Spectral.
           </p>
           {error ? <p className="hint" style={{ color: '#f0a0a0' }}>{error}</p> : null}
           <button id="btn-start" type="button" disabled={loading} onClick={() => start()}>
