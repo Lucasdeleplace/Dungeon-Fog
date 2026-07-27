@@ -7,3 +7,4 @@ export * from './riddle';
 export * from './fork';
 export * from './bargain';
 export * from './whisper';
+export * from './drama-extras';

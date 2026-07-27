@@ -8,6 +8,7 @@ import { localRiddle, normalizeRiddle } from '../../domain/riddle';
 import { localFork, normalizeFork } from '../../domain/fork';
 import { localBargain, normalizeBargain } from '../../domain/bargain';
 import { localWhisper, normalizeWhisper } from '../../domain/whisper';
+import { localAlert, localDoorTaunt, normalizeLine } from '../../domain/drama-extras';
 
 export interface DmResult<T = Record<string, unknown>> {
   data: T;
@@ -173,7 +174,7 @@ Format: {"title":"...","verdict":"...","bonus_gold":12}`;
     }
     if (kind === 'NARRATION') {
       return `${base}
-Commente: ${ctx.action} / ${ctx.title}. Format: {"line":"..."}`;
+Commente: ${ctx.action} / ${ctx.title}${ctx.outcome ? ` / ${ctx.outcome}` : ''}. Format: {"line":"..."}`;
     }
     if (kind === 'CHALLENGE') {
       return `${base}
@@ -203,6 +204,16 @@ Format: {"title":"Pacte…","pitch":"offre claire","cost_gold":8,"heal_hp":22,"r
 Murmure ambiant du Maître pendant l'exploration de « ${session.floorTheme} ».
 État: ${snap}
 Format: {"whisper":"1 phrase courte (max 90 car.), inquiétante ou moqueuse"}`;
+    }
+    if (kind === 'ALERT') {
+      return `${base}
+Le joueur est presque mort (PV bas) dans « ${session.floorTheme} ».
+Format: {"line":"1 phrase urgente et cruelle du Maître"}`;
+    }
+    if (kind === 'DOOR_TAUNT') {
+      return `${base}
+Le joueur vient d'obtenir la clé de « ${session.floorTheme} ». Moque-toi / menace la sortie.
+Format: {"line":"1 phrase sur la porte et la clé"}`;
     }
     return `${base}\nÉtat: ${snap}\nFormat: {"line":"..."}`;
   }
@@ -290,6 +301,12 @@ Format: {"whisper":"1 phrase courte (max 90 car.), inquiétante ou moqueuse"}`;
     }
     if (kind === 'WHISPER') {
       return localWhisper(session);
+    }
+    if (kind === 'ALERT') {
+      return localAlert();
+    }
+    if (kind === 'DOOR_TAUNT') {
+      return localDoorTaunt(session);
     }
     return { line: 'Le Maître observe en silence.' };
   }
@@ -386,6 +403,9 @@ Format: {"whisper":"1 phrase courte (max 90 car.), inquiétante ou moqueuse"}`;
     }
     if (kind === 'WHISPER') {
       return { whisper: normalizeWhisper(raw) };
+    }
+    if (kind === 'ALERT' || kind === 'DOOR_TAUNT' || kind === 'NARRATION') {
+      return { line: normalizeLine(raw, '…') };
     }
     return raw;
   }

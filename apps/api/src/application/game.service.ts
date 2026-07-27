@@ -50,6 +50,13 @@ import { applyRiddleAnswer, normalizeRiddle } from '../domain/riddle';
 import { applyForkChoice, normalizeFork } from '../domain/fork';
 import { applyBargainChoice, normalizeBargain } from '../domain/bargain';
 import { normalizeWhisper } from '../domain/whisper';
+import {
+  applyAlertLine,
+  applyDoorTauntLine,
+  applyStreakLine,
+  normalizeLine,
+  shouldCommentStreak,
+} from '../domain/drama-extras';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -164,6 +171,7 @@ export class GameService {
     cell.dmWhisper = event.dmWhisper;
     appendChronicle(session, `${event.emoji} ${event.title} — ${event.description}`);
     onExploreProgress(session);
+    await this.maybeStreakComment(session);
     this.store.save(session);
     return toPublicState(session);
   }
@@ -334,9 +342,8 @@ export class GameService {
       if (event.type === 'KEY') action = 'key';
       adjustMood(session, action, event.type);
       this.checkOmen(session, event.type);
-      if (event.type === 'KEY' && !session.doorTauntDone) {
-        session.doorTauntDone = true;
-        appendChronicle(session, '🚪 La clé brûle. La porte t’attend.');
+      if (event.type === 'KEY') {
+        await this.maybeDoorTaunt(session);
       }
     }
 
@@ -349,6 +356,7 @@ export class GameService {
       session.lastSource = source;
       appendChronicle(session, `💀 ${String(data.epitaph)}`);
     } else {
+      await this.maybeLowHpAlert(session);
       const bargained = await this.maybeBargain(session);
       const { data } = await this.dm.askDm(session, 'NARRATION', {
         action,
@@ -497,6 +505,42 @@ export class GameService {
 
     this.store.save(session);
     return toPublicState(session);
+  }
+
+  private async maybeLowHpAlert(
+    session: ReturnType<typeof this.require>,
+  ): Promise<void> {
+    if (session.dramaAlertUsed || session.hp > 30 || session.hp <= 0) return;
+    const { data, source } = await this.dm.askDm(session, 'ALERT', {});
+    session.lastSource = source;
+    applyAlertLine(session, normalizeLine(data, 'Tes PV s’effritent…'));
+  }
+
+  private async maybeDoorTaunt(
+    session: ReturnType<typeof this.require>,
+  ): Promise<void> {
+    if (session.doorTauntDone || session.gameOver) return;
+    const { data, source } = await this.dm.askDm(session, 'DOOR_TAUNT', {});
+    session.lastSource = source;
+    applyDoorTauntLine(
+      session,
+      normalizeLine(data, `La clé brûle. La porte de « ${session.floorTheme} » attend.`),
+    );
+  }
+
+  private async maybeStreakComment(
+    session: ReturnType<typeof this.require>,
+  ): Promise<void> {
+    const count = session.exploreStreak;
+    if (!shouldCommentStreak(count) || session.gameOver) return;
+    const { data, source } = await this.dm.askDm(session, 'NARRATION', {
+      action: 'accept',
+      title: 'Exploration',
+      type: 'EMPTY',
+      outcome: `série de ${count} cases explorées d’affilée`,
+    });
+    session.lastSource = source;
+    applyStreakLine(session, count, String(data.line || 'Continue…'));
   }
 
   private async maybeBargain(
