@@ -1,13 +1,19 @@
 import { FormEvent, useState } from 'react';
-import type { PublicGameState, ResolveChoice } from '@dungeon-fog/shared';
+import type { ChallengeState, PublicGameState, ResolveChoice } from '@dungeon-fog/shared';
 
 interface Props {
   state: PublicGameState;
   loading: boolean;
   onResolve: (c: ResolveChoice) => void;
-  onDm: (kind: 'HINT' | 'CHAT' | 'FATE', question?: string) => void;
+  onDm: (kind: 'HINT' | 'CHAT' | 'FATE' | 'CHALLENGE', question?: string) => void;
   onOpenShop: () => void;
   onRestart: () => void;
+}
+
+function challengeProgress(c: ChallengeState): string {
+  if (c.goal === 'explore_3') return `${Math.min(c.progress, 3)}/3 cases`;
+  if (c.goal === 'fight_1') return c.progress >= 1 ? '1/1 combat' : '0/1 combat';
+  return `Sans fuir (${c.progress} action${c.progress > 1 ? 's' : ''})`;
 }
 
 export function MasterPanel({
@@ -20,6 +26,10 @@ export function MasterPanel({
 }: Props) {
   const [chat, setChat] = useState('');
   const pending = state.pendingEvent;
+  const challenge =
+    state.challenge && !state.challenge.done && !state.challenge.failed
+      ? state.challenge
+      : null;
 
   const submitChat = (e: FormEvent) => {
     e.preventDefault();
@@ -67,6 +77,16 @@ export function MasterPanel({
         <div className="omen-banner">
           <span className="omen-label">Présage</span>
           <span className="omen-text">{state.omen.text}</span>
+        </div>
+      ) : null}
+
+      {challenge ? (
+        <div className="challenge-banner">
+          <span className="challenge-label">Défi</span>
+          <span className="challenge-text">
+            {challenge.title} — {challengeProgress(challenge)}
+          </span>
+          <span className="challenge-reward">+{challenge.rewardGold}◇</span>
         </div>
       ) : null}
 
@@ -152,6 +172,14 @@ export function MasterPanel({
           onClick={onOpenShop}
         >
           Boutique
+        </button>
+        <button
+          type="button"
+          className="btn-challenge"
+          disabled={loading || state.gameOver || !!pending}
+          onClick={() => onDm('CHALLENGE')}
+        >
+          Défi
         </button>
         <button
           type="button"

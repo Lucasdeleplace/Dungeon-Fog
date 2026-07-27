@@ -102,8 +102,22 @@ export interface PublicGameState {
   roomsExplored: number;
   buffs: GameBuffs;
   omen: { text: string; trigger: string; reward: number; done: boolean } | null;
+  challenge: ChallengeState | null;
   chronicle: string[];
   lastSource: string;
+}
+
+export type ChallengeGoal = 'explore_3' | 'fight_1' | 'no_flee';
+
+export interface ChallengeState {
+  title: string;
+  brief: string;
+  goal: ChallengeGoal;
+  rewardGold: number;
+  taunt: string;
+  progress: number;
+  done: boolean;
+  failed: boolean;
 }
 
 export interface CreateSessionRequest {

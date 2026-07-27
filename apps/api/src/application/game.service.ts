@@ -38,6 +38,13 @@ import {
   sonarMessage,
   syncPendingToCell,
 } from '../domain/shop';
+import {
+  isChallengeActive,
+  normalizeChallenge,
+  onExploreProgress,
+  onFightResolved,
+  onFleeResolved,
+} from '../domain/challenge';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -151,6 +158,7 @@ export class GameService {
     cell.description = event.description;
     cell.dmWhisper = event.dmWhisper;
     appendChronicle(session, `${event.emoji} ${event.title} — ${event.description}`);
+    onExploreProgress(session);
     this.store.save(session);
     return toPublicState(session);
   }
@@ -251,10 +259,12 @@ export class GameService {
         applyRoomChanges(session, event, { fleeMultiplier: 0.4 });
       }
       adjustMood(session, 'flee', event.type);
+      onFleeResolved(session);
     } else if (choice === 'fight') {
       applyRoomChanges(session, event, { isFight: true });
       adjustMood(session, 'fight', event.type);
       this.checkOmen(session, event.type);
+      onFightResolved(session);
     } else {
       applyRoomChanges(session, event);
       if (event.type === 'KEY') action = 'key';
@@ -264,6 +274,7 @@ export class GameService {
         session.doorTauntDone = true;
         appendChronicle(session, '🚪 La clé brûle. La porte t’attend.');
       }
+      // Accepter un monstre sans fuir ne compte pas ; no_flee avance sur fight only.
     }
 
     const cell = cellAt(session, session.playerX, session.playerY);
@@ -386,6 +397,21 @@ export class GameService {
         ensureKeyReachable(session);
       }
       appendChronicle(session, `🎲 ${String(data.title || 'Destin')} — ${String(data.line || '')}`);
+    } else if (kind === 'CHALLENGE') {
+      if (session.pendingEvent) {
+        throw new BadRequestException('Résolvez l’événement en cours avant un défi');
+      }
+      if (isChallengeActive(session.challenge)) {
+        appendChronicle(session, `⚔️ Défi en cours : ${session.challenge!.brief}`);
+      } else {
+        const { data, source } = await this.dm.askDm(session, 'CHALLENGE', {});
+        session.lastSource = source;
+        session.challenge = normalizeChallenge(data);
+        appendChronicle(
+          session,
+          `⚔️ Défi : ${session.challenge.title} — ${session.challenge.brief}`,
+        );
+      }
     } else {
       const { data, source } = await this.dm.askDm(session, kind, { question });
       session.lastSource = source;

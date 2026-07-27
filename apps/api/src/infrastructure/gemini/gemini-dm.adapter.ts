@@ -3,6 +3,7 @@ import { DmKind, RoomEvent } from '@dungeon-fog/shared';
 import { SessionState } from '../../domain/session';
 import { generateLocalRoom, localFloorTheme } from '../../domain/rules';
 import { guaranteeKeyEvent } from '../../domain/key-guarantee';
+import { localChallenge, normalizeChallenge } from '../../domain/challenge';
 
 export interface DmResult<T = Record<string, unknown>> {
   data: T;
@@ -170,6 +171,12 @@ Format: {"title":"...","verdict":"...","bonus_gold":12}`;
       return `${base}
 Commente: ${ctx.action} / ${ctx.title}. Format: {"line":"..."}`;
     }
+    if (kind === 'CHALLENGE') {
+      return `${base}
+Propose un défi jouable sur l'étage « ${session.floorTheme} ».
+goal ∈ explore_3 (explorer 3 cases), fight_1 (gagner 1 combat), no_flee (ne pas fuir pendant 2 rencontres).
+Format: {"title":"nom court","brief":"1 phrase claire","goal":"explore_3","reward_gold":15,"taunt":"phrase moqueuse"}`;
+    }
     return `${base}\nÉtat: ${snap}\nFormat: {"line":"..."}`;
   }
 
@@ -235,6 +242,16 @@ Commente: ${ctx.action} / ${ctx.title}. Format: {"line":"..."}`;
         value: 10,
       };
     }
+    if (kind === 'CHALLENGE') {
+      const c = localChallenge();
+      return {
+        title: c.title,
+        brief: c.brief,
+        goal: c.goal,
+        reward_gold: c.rewardGold,
+        taunt: c.taunt,
+      };
+    }
     return { line: 'Le Maître observe en silence.' };
   }
 
@@ -279,6 +296,16 @@ Commente: ${ctx.action} / ${ctx.title}. Format: {"line":"..."}`;
         title: String(raw.title || 'Survivant'),
         verdict: String(raw.verdict || ''),
         bonus_gold: Number(raw.bonus_gold) || 10,
+      };
+    }
+    if (kind === 'CHALLENGE') {
+      const c = normalizeChallenge(raw);
+      return {
+        title: c.title,
+        brief: c.brief,
+        goal: c.goal,
+        reward_gold: c.rewardGold,
+        taunt: c.taunt,
       };
     }
     return raw;

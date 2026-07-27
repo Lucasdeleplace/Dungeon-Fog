@@ -1,5 +1,6 @@
 import {
   CellState,
+  ChallengeState,
   GameBuffs,
   GameMemory,
   GRID_SIZE,
@@ -36,6 +37,7 @@ export interface SessionState {
   buffs: GameBuffs;
   memory: GameMemory;
   omen: { text: string; trigger: string; reward: number; done: boolean } | null;
+  challenge: ChallengeState | null;
   chronicle: string[];
   lastSource: string;
   riddleUsedThisFloor: boolean;
@@ -83,6 +85,7 @@ export function createEmptySession(id: string): SessionState {
     buffs: defaultBuffs(),
     memory: { themes: [], titles: [], lastDeed: '' },
     omen: null,
+    challenge: null,
     chronicle: [],
     lastSource: '',
     riddleUsedThisFloor: false,
@@ -106,6 +109,7 @@ export function initFloorGrid(session: SessionState): void {
   session.roomsExplored = 0;
   session.exploreStreak = 0;
   session.omen = null;
+  session.challenge = null;
   session.cells = [];
 
   for (let y = 0; y < GRID_SIZE; y++) {
@@ -157,6 +161,7 @@ export function toPublicState(session: SessionState): PublicGameState {
     roomsExplored: session.roomsExplored,
     buffs: { ...session.buffs },
     omen: session.omen,
+    challenge: session.challenge ? { ...session.challenge } : null,
     chronicle: session.chronicle.slice(0, 30),
     lastSource: session.lastSource,
   };
