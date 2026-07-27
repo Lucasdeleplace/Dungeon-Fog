@@ -48,7 +48,7 @@ export class GeminiDmAdapter {
     ctx: Record<string, unknown> = {},
   ): Promise<DmResult> {
     const offline = (reason: string): DmResult => ({
-      data: this.localFor(session, kind, ctx),
+      data: this.normalize(kind, this.localFor(session, kind, ctx), session, ctx),
       source: `👻 Maître Spectral (${reason})`,
       online: false,
     });
@@ -392,16 +392,16 @@ Format: {"line":"variation courte du beat"}`;
     ctx: Record<string, unknown>,
   ): Record<string, unknown> {
     if (kind === 'ROOM') {
-      const type = String(raw.type || 'EMPTY');
+      const type = String(raw.type || 'EMPTY').toUpperCase();
       let event: RoomEvent = {
         type: (type as RoomEvent['type']) || 'EMPTY',
         title: String(raw.title || 'Lieu').slice(0, 56),
         emoji: String(raw.emoji || '❓').slice(0, 4),
         description: String(raw.description || '…').slice(0, 280),
-        dmWhisper: String(raw.dm_whisper || '').slice(0, 220),
-        hpChange: Number(raw.hp_change) || 0,
-        goldChange: Number(raw.gold_change) || 0,
-        keyChange: Number(raw.key_change) || 0,
+        dmWhisper: String(raw.dm_whisper ?? raw.dmWhisper ?? '').slice(0, 220),
+        hpChange: Number(raw.hp_change ?? raw.hpChange) || 0,
+        goldChange: Number(raw.gold_change ?? raw.goldChange) || 0,
+        keyChange: Number(raw.key_change ?? raw.keyChange) || 0,
       };
       if (event.type === 'KEY') event.keyChange = 1;
       event = guaranteeKeyEvent(session, event, Number(ctx.x), Number(ctx.y));

@@ -363,6 +363,9 @@ export class GameService {
       this.checkOmen(session, event.type);
       onFightResolved(session);
     } else {
+      if (event.type === 'KEY') {
+        event.keyChange = Math.max(1, event.keyChange || 0);
+      }
       applyRoomChanges(session, event);
       if (event.type === 'KEY') action = 'key';
       adjustMood(session, action, event.type);

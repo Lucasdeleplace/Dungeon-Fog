@@ -148,9 +148,16 @@ export function applyRoomChanges(
   opts: { fleeMultiplier?: number; isFight?: boolean } = {},
 ): { hpChange: number; goldChange: number } {
   const fleeMultiplier = opts.fleeMultiplier ?? 1;
-  let hpChange = Math.round((event.hpChange || 0) * fleeMultiplier);
-  let goldChange = event.goldChange || 0;
-  const keyChange = event.keyChange || 0;
+  // Compat snake_case (fallbacks Gemini / spectral non normalisés).
+  const raw = event as RoomEvent & {
+    hp_change?: number;
+    gold_change?: number;
+    key_change?: number;
+  };
+  let hpChange = Math.round((raw.hpChange ?? raw.hp_change ?? 0) * fleeMultiplier);
+  let goldChange = raw.goldChange ?? raw.gold_change ?? 0;
+  let keyChange = raw.keyChange ?? raw.key_change ?? 0;
+  if (event.type === 'KEY') keyChange = Math.max(1, keyChange);
 
   if (event.type === 'TREASURE' && session.buffs.nextTreasureDouble && goldChange > 0) {
     goldChange *= 2;
