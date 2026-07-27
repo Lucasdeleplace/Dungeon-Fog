@@ -7,11 +7,23 @@ import type {
   ResolveChoice,
 } from '@dungeon-fog/shared';
 
-/** En prod (GitHub Pages) : VITE_API_URL = URL publique de l'API (sans /api). En local : proxy Vite. */
+/**
+ * Local: empty → Vite proxy `/api` → Nest.
+ * Production (GitHub Pages): must set VITE_API_URL to the API origin (no trailing /api).
+ */
 const API_ORIGIN = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
+
+export const isApiConfigured = Boolean(API_ORIGIN) || import.meta.env.DEV;
+
 const BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!isApiConfigured) {
+    throw new Error(
+      'API non configurée : ajoutez le secret GitHub VITE_API_URL (URL Render, sans /api) puis redéployez Pages.',
+    );
+  }
+
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,

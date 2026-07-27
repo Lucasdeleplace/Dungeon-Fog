@@ -1,5 +1,6 @@
 import { GameGrid } from './components/GameGrid';
 import { MasterPanel } from './components/MasterPanel';
+import { isApiConfigured } from './api/client';
 import { useGameSession } from './useGameSession';
 
 export function GameApp() {
@@ -19,8 +20,19 @@ export function GameApp() {
           <p className="hint">
             Sans clé Gemini côté serveur, la partie continue avec le Maître Spectral.
           </p>
+          {!isApiConfigured ? (
+            <p className="hint" style={{ color: '#f0a0a0' }}>
+              L’API n’est pas branchée. Sur GitHub : secret Actions{' '}
+              <code>VITE_API_URL</code> = URL de ton API (Render), puis redéploie Pages.
+            </p>
+          ) : null}
           {error ? <p className="hint" style={{ color: '#f0a0a0' }}>{error}</p> : null}
-          <button id="btn-start" type="button" disabled={loading} onClick={() => start()}>
+          <button
+            id="btn-start"
+            type="button"
+            disabled={loading || !isApiConfigured}
+            onClick={() => start()}
+          >
             {loading ? 'Le Maître invente…' : 'Commencer l’exploration'}
           </button>
         </div>
