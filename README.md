@@ -1,73 +1,121 @@
 # Dungeon Fog
 
-Rogue-like narratif piloté par IA (Gemini), refactorisé en **monorepo n-tier** scalable.
+**Descends. Vaincs le Maître. Échappe-toi.**
 
-## Structure
+Dungeon Fog est un **rogue-like narratif en français** : tu explores un donjon case par case dans le brouillard, pendant qu’un **Maître du Donjon** (IA Gemini) invente les pièces, te raille, te soigne parfois… et te pousse vers lui.
+
+Jouer en ligne : [lucasdeleplace.github.io/Dungeon-Fog](https://lucasdeleplace.github.io/Dungeon-Fog/)
+
+---
+
+## L’histoire
+
+Tu es un **prisonnier** du donjon. Le Maître se fait passer pour un guide ironique. À mesure que tu descends, le masque tombe : il ne te fait pas progresser — il te **fait descendre vers son antre**.
+
+Campagne fixe à **8 étages** :
+
+| Acte | Étages | Ce qui se passe |
+|------|--------|-----------------|
+| Le Guide | 1–3 | Allié moqueur, graines de trahison |
+| La Fêlure | **4** | **Mini-boss** — le Premier Reflet (masque du Maître) |
+| À découvert | 5–7 | Hostilité ouverte, omens plus cruels |
+| L’Antre | **8** | **Boss final** — vaincre le Maître pour t’échapper |
+
+Victoire = épilogue. Défaite = « Le Maître a gagné ».
+
+---
+
+## Comment on joue
+
+1. Grille **5×5** : cases cachées dans le brouillard.
+2. Clique une case **adjacente** pour explorer.
+3. Résous l’événement (combat, trésor, piège, soin, clé…).
+4. Trouve la **clé**, ouvre la **porte** (coin opposé).
+5. Sur les étages 4 et 8, la porte lance le **combat de boss** (multi-phases).
+
+Sans clé Gemini côté serveur, la partie continue avec le **Maître Spectral** (narration locale de secours).
+
+### Autour de l’exploration
+
+- **Boutique** — lanternes, relances, poudre de fuite, etc.
+- **Défis** du Maître, **énigmes**, **carrefours** narratifs
+- **Pacte** de miséricorde si tes PV sont bas
+- **Murmures** ambiants, alertes, moqueries à la porte
+- Oracle, dés du destin, chat avec le Maître (contre de l’or)
+
+---
+
+## Stack
+
+Monorepo **pnpm** :
 
 ```
-apps/web          → Vite + React + TypeScript (présentation UI)
-apps/api          → NestJS n-tier (presentation / application / domain / infrastructure)
-packages/shared   → Types & constantes partagés
-legacy/           → Ancien prototype HTML/JS (référence, ne pas étendre)
-.cursor/rules/    → Règles Cursor du projet
+apps/web          Vite + React + TypeScript (UI)
+apps/api          NestJS n-tier (HTTP → application → domain → infra)
+packages/shared   Types & constantes partagés
+legacy/           Ancien prototype HTML/JS (référence uniquement)
 ```
 
-## Prérequis
+- La **logique de jeu** vit dans `apps/api/src/domain`.
+- Le front **n’applique pas** les règles : il appelle l’API.
+- Gemini (clé serveur uniquement) génère thèmes, salles, répliques, boss, épilogue.
 
-- Node.js ≥ 20
-- pnpm 9 (`corepack enable`)
+---
 
 ## Démarrage local
 
+**Prérequis :** Node.js ≥ 20, pnpm 9 (`corepack enable`).
+
 ```bash
 pnpm install
-cp apps/api/.env.example apps/api/.env   # renseigner GEMINI_API_KEY (optionnel)
-pnpm dev                                  # API :3000 + Web :5173
+cp apps/api/.env.example apps/api/.env   # GEMINI_API_KEY optionnel
+pnpm dev                                 # API :3000 + Web :5173
 ```
 
-- Web : http://localhost:5173  
-- API : http://localhost:3000/api  
+| Service | URL |
+|---------|-----|
+| Jeu | http://localhost:5173 |
+| API | http://localhost:3000/api |
+| Health | http://localhost:3000/api/health |
 
-Sans clé Gemini, le **Maître Spectral** (fallback local) assure la narration.
+Scripts utiles : `pnpm dev:api`, `pnpm dev:web`, `pnpm build`.
 
-## Architecture
+---
 
-Les règles de jeu vivent dans `apps/api/src/domain`.  
-Les controllers Nest ne font que HTTP → use cases.  
-Le front n’applique pas la logique métier : il appelle l’API.
+## Déploiement
 
-## Mise en prod (GitHub Pages + API)
+- **Front** → GitHub Pages (Actions)
+- **API** → Render (ou équivalent), jamais la clé Gemini dans le front
 
-GitHub Pages = **front uniquement**. L’API Nest doit vivre ailleurs (Render recommandé, gratuit).
+### API (Render)
 
-### 1. API sur Render
+1. Web Service branché sur ce repo (`render.yaml` / Docker).
+2. Variables :
+   - `GEMINI_API_KEY`
+   - `CORS_ORIGINS` = URLs Pages (ex. `https://lucasdeleplace.github.io,https://lucasdeleplace.github.io/Dungeon-Fog`)
+3. Healthcheck : `GET /api/health`
 
-1. Pousse le repo sur GitHub.
-2. Sur [render.com](https://render.com) → **New → Web Service** → branche ce repo (Docker / `render.yaml`).
-3. Variables d’environnement :
-   - `GEMINI_API_KEY` = ta clé
-   - `CORS_ORIGINS` = `https://TON_USER.github.io,https://TON_USER.github.io/NOM_DU_REPO`
-4. Note l’URL publique, ex. `https://dungeon-fog-api.onrender.com`.
+### Front (GitHub Pages)
 
-Healthcheck : `GET /api/health`.
+1. Settings → Pages → Source : **GitHub Actions**
+2. Secret Actions `VITE_API_URL` = origine API **sans** `/api`  
+   (ex. `https://dungeon-fog.onrender.com`)
+3. Push sur `main` → workflow `deploy-pages.yml` publie `apps/web/dist`
 
-### 2. Front sur GitHub Pages
+> Sur le plan gratuit Render, l’API s’endort : le premier appel peut prendre 30–60 s.
 
-1. Repo GitHub → **Settings → Pages → Source : GitHub Actions**.
-2. Secret du repo (**Settings → Secrets and variables → Actions**) :
-   - `VITE_API_URL` = URL Render **sans** `/api` (ex. `https://dungeon-fog-api.onrender.com`)
-3. Push sur `main` : le workflow `.github/workflows/deploy-pages.yml` build et publie `apps/web/dist`.
-4. Jeu : `https://TON_USER.github.io/NOM_DU_REPO/`
+---
 
-Le workflow fixe automatiquement `VITE_BASE_PATH=/NOM_DU_REPO/`.
+## Branches
 
-### 3. Checklist
+| Branche | Rôle |
+|---------|------|
+| `main` | Production (Pages + déploiement API) |
+| `develop` | Intégration des features validées |
+| `feature/*` / `hotfix/*` | Travail en cours |
 
-| Élément | Où |
-|--------|-----|
-| Clé Gemini | Render `GEMINI_API_KEY` (jamais dans le front) |
-| CORS | Render `CORS_ORIGINS` avec ton URL Pages |
-| URL API | Secret GitHub `VITE_API_URL` |
-| Pages | Source = Actions |
+---
 
-> Astuce Render free : le service s’endort après inactivité ; le premier chargement peut prendre ~30–60 s.
+## Licence / contexte
+
+Projet personnel / défi de prog — monorepo refactorisé depuis un prototype front-only (`legacy/`).
