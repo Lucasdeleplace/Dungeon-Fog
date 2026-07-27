@@ -1,19 +1,27 @@
 import { useCallback, useState } from 'react';
-import type { DmKind, PublicGameState, ResolveChoice } from '@dungeon-fog/shared';
+import type {
+  DmKind,
+  PublicGameState,
+  ResolveChoice,
+  ShopItemId,
+  ShopWishBias,
+} from '@dungeon-fog/shared';
 import { gameApi } from './api/client';
 
 export function useGameSession() {
   const [state, setState] = useState<PublicGameState | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shopMessage, setShopMessage] = useState<string | null>(null);
 
-  const run = useCallback(async (fn: () => Promise<{ state: PublicGameState }>) => {
+  const run = useCallback(async (fn: () => Promise<{ state: PublicGameState; message?: string }>) => {
     setLoading(true);
     setError(null);
     try {
       const res = await fn();
       setState(res.state);
-      return res.state;
+      if (res.message) setShopMessage(res.message);
+      return res;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erreur');
       throw e;
@@ -22,7 +30,10 @@ export function useGameSession() {
     }
   }, []);
 
-  const start = useCallback(() => run(() => gameApi.createSession()), [run]);
+  const start = useCallback(() => {
+    setShopMessage(null);
+    return run(() => gameApi.createSession());
+  }, [run]);
 
   const explore = useCallback(
     (x: number, y: number) => {
@@ -53,5 +64,26 @@ export function useGameSession() {
     [run, state],
   );
 
-  return { state, loading, error, start, explore, resolve, exit, dm, setState };
+  const purchase = useCallback(
+    (itemId: ShopItemId, wishBias?: ShopWishBias) => {
+      if (!state) return Promise.reject();
+      return run(() => gameApi.purchase(state.id, itemId, wishBias));
+    },
+    [run, state],
+  );
+
+  return {
+    state,
+    loading,
+    error,
+    shopMessage,
+    setShopMessage,
+    start,
+    explore,
+    resolve,
+    exit,
+    dm,
+    purchase,
+    setState,
+  };
 }

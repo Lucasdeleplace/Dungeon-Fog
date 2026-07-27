@@ -5,6 +5,8 @@ import type {
   GameActionResponse,
   PublicGameState,
   ResolveChoice,
+  ShopItemId,
+  ShopWishBias,
 } from '@dungeon-fog/shared';
 
 /**
@@ -62,6 +64,16 @@ export const gameApi = {
     return request(`/game/${id}/dm`, {
       method: 'POST',
       body: JSON.stringify({ kind, question }),
+    });
+  },
+  purchase(
+    id: string,
+    itemId: ShopItemId,
+    wishBias?: ShopWishBias,
+  ): Promise<GameActionResponse> {
+    return request(`/game/${id}/shop`, {
+      method: 'POST',
+      body: JSON.stringify({ itemId, wishBias }),
     });
   },
 };

@@ -1,5 +1,5 @@
 import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import { DmKind, ResolveChoice } from '@dungeon-fog/shared';
+import { DmKind, ResolveChoice, ShopItemId, ShopWishBias } from '@dungeon-fog/shared';
 
 export class ExploreDto {
   @IsInt()
@@ -25,4 +25,24 @@ export class DmDto {
   @IsOptional()
   @IsString()
   question?: string;
+}
+
+const SHOP_IDS: ShopItemId[] = [
+  'lantern',
+  'sonar',
+  'reroll',
+  'pact',
+  'audience',
+  'wish',
+  'smoke',
+  'temper',
+];
+
+export class ShopPurchaseDto {
+  @IsIn(SHOP_IDS)
+  itemId!: ShopItemId;
+
+  @IsOptional()
+  @IsIn(['TREASURE', 'HEAL'])
+  wishBias?: ShopWishBias;
 }

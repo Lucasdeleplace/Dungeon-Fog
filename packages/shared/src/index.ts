@@ -130,6 +130,101 @@ export interface DmRequest {
   payload?: Record<string, unknown>;
 }
 
+export type ShopItemId =
+  | 'lantern'
+  | 'sonar'
+  | 'reroll'
+  | 'pact'
+  | 'audience'
+  | 'wish'
+  | 'smoke'
+  | 'temper';
+
+export type ShopWishBias = 'TREASURE' | 'HEAL';
+
+export interface ShopItem {
+  id: ShopItemId;
+  cat: string;
+  emoji: string;
+  name: string;
+  cost: number;
+  desc: string;
+}
+
+/** Catalogue boutique — effets d’exploration / risque / narration / combat. */
+export const SHOP_CATALOG: readonly ShopItem[] = [
+  {
+    id: 'lantern',
+    cat: 'Exploration',
+    emoji: '🏮',
+    name: 'Lanterne',
+    cost: 10,
+    desc: 'Révèle les cases adjacentes encore dans le brouillard (sans y marcher).',
+  },
+  {
+    id: 'sonar',
+    cat: 'Exploration',
+    emoji: '📡',
+    name: 'Sonar de clé',
+    cost: 12,
+    desc: 'Dit si la clé est apparue et dans quelle direction.',
+  },
+  {
+    id: 'reroll',
+    cat: 'Risque',
+    emoji: '🎲',
+    name: 'Charme de relance',
+    cost: 15,
+    desc: 'Relance l’événement en cours, sinon le prochain à explorer.',
+  },
+  {
+    id: 'pact',
+    cat: 'Risque',
+    emoji: '📜',
+    name: 'Pacte doré',
+    cost: 10,
+    desc: 'Prochain trésor : or ×2. Prochain piège : bien plus dur.',
+  },
+  {
+    id: 'audience',
+    cat: 'Narration',
+    emoji: '🗣️',
+    name: 'Audience',
+    cost: 6,
+    desc: 'Le Maître vous confie un secret sur cet étage (IA).',
+  },
+  {
+    id: 'wish',
+    cat: 'Narration',
+    emoji: '✨',
+    name: 'Injonction',
+    cost: 14,
+    desc: 'Impose la prochaine pièce : Trésor ou Soin.',
+  },
+  {
+    id: 'smoke',
+    cat: 'Combat',
+    emoji: '💨',
+    name: 'Poudre de fuite',
+    cost: 12,
+    desc: 'Prochaine fuite sans dégâts.',
+  },
+  {
+    id: 'temper',
+    cat: 'Combat',
+    emoji: '🗡️',
+    name: 'Lame trempée',
+    cost: 15,
+    desc: 'Prochain combat : dégâts subis ÷ 2.',
+  },
+] as const;
+
+export interface ShopPurchaseRequest {
+  itemId: ShopItemId;
+  /** Requis pour l’item `wish`. */
+  wishBias?: ShopWishBias;
+}
+
 export interface GameActionResponse {
   state: PublicGameState;
   message?: string;

@@ -73,6 +73,14 @@ export class GeminiDmAdapter {
     x: number,
     y: number,
   ): Promise<{ event: RoomEvent; source: string; online: boolean }> {
+    // Injonction / biais boutique : génération locale pour garantir le type.
+    const bias = session.buffs.nextRoomBias;
+    if (bias === 'TREASURE' || bias === 'HEAL') {
+      let event = generateLocalRoom(session, x, y);
+      event = guaranteeKeyEvent(session, event, x, y);
+      return { event, source: '✨ Injonction', online: true };
+    }
+
     const { data, source, online } = await this.askDm(session, 'ROOM', { x, y });
     const event = guaranteeKeyEvent(session, data as unknown as RoomEvent, x, y);
     return { event, source, online };

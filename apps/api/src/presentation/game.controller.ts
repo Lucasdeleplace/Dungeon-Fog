@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { PublicGameState } from '@dungeon-fog/shared';
 import { GameService } from '../application/game.service';
-import { DmDto, ExploreDto, ResolveDto } from './dto/game.dto';
+import { DmDto, ExploreDto, ResolveDto, ShopPurchaseDto } from './dto/game.dto';
 
 @Controller('game')
 export class GameController {
@@ -49,5 +49,13 @@ export class GameController {
   ): Promise<{ state: PublicGameState }> {
     const state = await this.game.dmAction(id, body.kind, body.question);
     return { state };
+  }
+
+  @Post(':id/shop')
+  async shop(
+    @Param('id') id: string,
+    @Body() body: ShopPurchaseDto,
+  ): Promise<{ state: PublicGameState; message: string }> {
+    return this.game.purchase(id, body);
   }
 }

@@ -6,10 +6,18 @@ interface Props {
   loading: boolean;
   onResolve: (c: ResolveChoice) => void;
   onDm: (kind: 'HINT' | 'CHAT' | 'FATE', question?: string) => void;
+  onOpenShop: () => void;
   onRestart: () => void;
 }
 
-export function MasterPanel({ state, loading, onResolve, onDm, onRestart }: Props) {
+export function MasterPanel({
+  state,
+  loading,
+  onResolve,
+  onDm,
+  onOpenShop,
+  onRestart,
+}: Props) {
   const [chat, setChat] = useState('');
   const pending = state.pendingEvent;
 
@@ -140,6 +148,14 @@ export function MasterPanel({ state, loading, onResolve, onDm, onRestart }: Prop
         <button
           type="button"
           className="btn-shop"
+          disabled={loading || state.gameOver}
+          onClick={onOpenShop}
+        >
+          Boutique
+        </button>
+        <button
+          type="button"
+          id="btn-oracle"
           disabled={loading || state.oracleUsedThisFloor || state.gold < 8}
           onClick={() => onDm('HINT')}
         >

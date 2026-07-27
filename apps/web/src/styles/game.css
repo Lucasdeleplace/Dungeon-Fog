@@ -963,6 +963,11 @@ button, input { font: inherit; }
   width: 100%;
 }
 
+.shop-wish-actions {
+  display: grid;
+  gap: 0.4rem;
+}
+
 .shop-buy:disabled {
   opacity: 0.45;
   cursor: not-allowed;

@@ -10,6 +10,7 @@ import {
   PublicGameState,
   ResolveChoice,
   RoomEvent,
+  ShopPurchaseRequest,
 } from '@dungeon-fog/shared';
 import { v4 as uuid } from 'uuid';
 import {
@@ -26,6 +27,17 @@ import {
   applyRoomChanges,
 } from '../domain/rules';
 import { ensureKeyReachable } from '../domain/key-guarantee';
+import {
+  applyLantern,
+  applyPact,
+  applyRerollBuff,
+  applySmoke,
+  applyTemper,
+  applyWish,
+  findShopItem,
+  sonarMessage,
+  syncPendingToCell,
+} from '../domain/shop';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -115,7 +127,17 @@ export class GameService {
       throw new BadRequestException('Case non adjacente');
     }
 
-    const { event, source } = await this.dm.generateRoom(session, x, y);
+    let { event, source } = await this.dm.generateRoom(session, x, y);
+    if (session.buffs.rerollNextRoom) {
+      session.buffs.rerollNextRoom = false;
+      const savedBias = session.buffs.nextRoomBias;
+      session.buffs.nextRoomBias = null;
+      const reroll = await this.dm.generateRoom(session, x, y);
+      session.buffs.nextRoomBias = savedBias;
+      event = reroll.event;
+      source = reroll.source;
+      appendChronicle(session, '🎲 Charme de relance : l’événement change.');
+    }
     session.lastSource = source;
     cell.revealed = true;
     session.playerX = x;
@@ -131,6 +153,87 @@ export class GameService {
     appendChronicle(session, `${event.emoji} ${event.title} — ${event.description}`);
     this.store.save(session);
     return toPublicState(session);
+  }
+
+  async purchase(
+    id: string,
+    body: ShopPurchaseRequest,
+  ): Promise<{ state: PublicGameState; message: string }> {
+    const session = this.require(id);
+    if (session.gameOver) throw new BadRequestException('Partie terminée');
+
+    const item = findShopItem(body.itemId);
+    if (!item) throw new BadRequestException('Article inconnu');
+    if (session.gold < item.cost) throw new BadRequestException('Or insuffisant');
+
+    if (item.id === 'wish') {
+      if (body.wishBias !== 'TREASURE' && body.wishBias !== 'HEAL') {
+        throw new BadRequestException('Choisissez Trésor ou Soin pour l’injonction');
+      }
+      session.gold -= item.cost;
+      const message = applyWish(session, body.wishBias);
+      appendChronicle(session, `${item.emoji} Acheté : ${item.name} (−${item.cost}◇)`);
+      this.store.save(session);
+      return { state: toPublicState(session), message };
+    }
+
+    session.gold -= item.cost;
+    let message = '';
+
+    try {
+      if (item.id === 'lantern') {
+        const result = applyLantern(session);
+        if (!result.ok) throw new BadRequestException(result.message);
+        message = result.message;
+      } else if (item.id === 'sonar') {
+        message = sonarMessage(session);
+        appendChronicle(session, `📡 ${message}`);
+      } else if (item.id === 'reroll') {
+        if (session.pendingEvent) {
+          const savedBias = session.buffs.nextRoomBias;
+          session.buffs.nextRoomBias = null;
+          const { event, source } = await this.dm.generateRoom(
+            session,
+            session.playerX,
+            session.playerY,
+          );
+          session.buffs.nextRoomBias = savedBias;
+          session.pendingEvent = event;
+          session.lastSource = source;
+          syncPendingToCell(session);
+          appendChronicle(session, '🎲 Charme de relance : l’événement change.');
+          message = `${event.emoji} ${event.title} — ${event.description}`;
+        } else {
+          message = applyRerollBuff(session);
+        }
+      } else if (item.id === 'pact') {
+        message = applyPact(session);
+      } else if (item.id === 'audience') {
+        const { data, source, online } = await this.dm.askDm(session, 'NARRATION', {
+          action: 'accept',
+          title: 'Audience',
+          type: 'EMPTY',
+          outcome: 'le joueur paie pour un secret sur l’étage',
+        });
+        session.lastSource = source;
+        message = String(data.line || 'Le Maître murmure un secret.');
+        appendChronicle(session, `🗣️ ${message}`);
+        if (!online) appendChronicle(session, `Mode spectral : ${source}`);
+      } else if (item.id === 'smoke') {
+        message = applySmoke(session);
+      } else if (item.id === 'temper') {
+        message = applyTemper(session);
+      } else {
+        throw new BadRequestException('Article non supporté');
+      }
+    } catch (err) {
+      session.gold += item.cost;
+      throw err;
+    }
+
+    appendChronicle(session, `${item.emoji} Acheté : ${item.name} (−${item.cost}◇)`);
+    this.store.save(session);
+    return { state: toPublicState(session), message };
   }
 
   async resolve(id: string, choice: ResolveChoice): Promise<PublicGameState> {

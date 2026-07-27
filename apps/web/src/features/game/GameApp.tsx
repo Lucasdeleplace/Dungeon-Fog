@@ -1,10 +1,26 @@
+import { useState } from 'react';
+import type { ShopItemId, ShopWishBias } from '@dungeon-fog/shared';
 import { GameGrid } from './components/GameGrid';
 import { MasterPanel } from './components/MasterPanel';
+import { ShopScreen } from './components/ShopScreen';
+import { BuffBar } from './components/BuffBar';
 import { isApiConfigured } from './api/client';
 import { useGameSession } from './useGameSession';
 
 export function GameApp() {
-  const { state, loading, error, start, explore, resolve, dm } = useGameSession();
+  const {
+    state,
+    loading,
+    error,
+    shopMessage,
+    setShopMessage,
+    start,
+    explore,
+    resolve,
+    dm,
+    purchase,
+  } = useGameSession();
+  const [shopOpen, setShopOpen] = useState(false);
 
   if (!state) {
     return (
@@ -42,6 +58,15 @@ export function GameApp() {
 
   const pct = (state.hp / state.maxHp) * 100;
 
+  const buy = async (itemId: ShopItemId, wishBias?: ShopWishBias) => {
+    try {
+      await purchase(itemId, wishBias);
+      setShopOpen(false);
+    } catch {
+      /* error déjà dans le hook */
+    }
+  };
+
   return (
     <div id="app" className="is-live">
       {state.gameOver ? (
@@ -55,6 +80,14 @@ export function GameApp() {
           </div>
         </div>
       ) : null}
+
+      <ShopScreen
+        open={shopOpen}
+        gold={state.gold}
+        loading={loading}
+        onClose={() => setShopOpen(false)}
+        onBuy={buy}
+      />
 
       <header className="topbar">
         <div>
@@ -105,9 +138,18 @@ export function GameApp() {
               </div>
             ) : null}
           </div>
+          <BuffBar buffs={state.buffs} />
           <p className="map-hint">
             Cliquez une case <strong>dorée</strong> pour avancer · 🚪 en haut à droite
           </p>
+          {shopMessage ? (
+            <p className="map-hint" style={{ color: 'var(--lantern)' }}>
+              {shopMessage}{' '}
+              <button type="button" className="btn-ghost" onClick={() => setShopMessage(null)}>
+                OK
+              </button>
+            </p>
+          ) : null}
           {error ? <p className="map-hint" style={{ color: '#f0a0a0' }}>{error}</p> : null}
         </section>
 
@@ -116,6 +158,10 @@ export function GameApp() {
           loading={loading}
           onResolve={(c) => resolve(c)}
           onDm={(kind, q) => dm(kind, q)}
+          onOpenShop={() => {
+            setShopMessage(null);
+            setShopOpen(true);
+          }}
           onRestart={() => start()}
         />
       </div>
