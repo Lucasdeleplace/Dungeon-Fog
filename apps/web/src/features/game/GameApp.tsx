@@ -156,7 +156,7 @@ export function GameApp() {
         <MasterPanel
           state={state}
           loading={loading}
-          onResolve={(c) => resolve(c)}
+          onResolve={(c, riddleChoice) => resolve(c, riddleChoice)}
           onDm={(kind, q) => dm(kind, q)}
           onOpenShop={() => {
             setShopMessage(null);

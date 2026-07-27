@@ -10,6 +10,14 @@ import {
   DmMood,
 } from '@dungeon-fog/shared';
 
+export interface PendingRiddleMeta {
+  correct: number;
+  rewardGold: number;
+  rewardHp: number;
+  success: string;
+  fail: string;
+}
+
 export interface SessionState {
   id: string;
   floor: number;
@@ -30,6 +38,8 @@ export interface SessionState {
   legendTitle: string;
   gameOver: boolean;
   pendingEvent: RoomEvent | null;
+  /** Réponse correcte d’énigme — jamais exposée au client. */
+  pendingRiddleMeta: PendingRiddleMeta | null;
   keySpawned: boolean;
   oracleUsedThisFloor: boolean;
   roomsExplored: number;
@@ -78,6 +88,7 @@ export function createEmptySession(id: string): SessionState {
     legendTitle: '',
     gameOver: false,
     pendingEvent: null,
+    pendingRiddleMeta: null,
     keySpawned: false,
     oracleUsedThisFloor: false,
     roomsExplored: 0,
@@ -101,6 +112,7 @@ export function initFloorGrid(session: SessionState): void {
   session.keys = 0;
   session.keySpawned = false;
   session.pendingEvent = null;
+  session.pendingRiddleMeta = null;
   session.gameOver = false;
   session.oracleUsedThisFloor = false;
   session.riddleUsedThisFloor = false;
@@ -162,6 +174,7 @@ export function toPublicState(session: SessionState): PublicGameState {
     buffs: { ...session.buffs },
     omen: session.omen,
     challenge: session.challenge ? { ...session.challenge } : null,
+    riddleUsedThisFloor: session.riddleUsedThisFloor,
     chronicle: session.chronicle.slice(0, 30),
     lastSource: session.lastSource,
   };

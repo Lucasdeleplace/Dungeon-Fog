@@ -16,6 +16,12 @@ export class ExploreDto {
 export class ResolveDto {
   @IsIn(['fight', 'flee', 'open', 'accept'])
   choice!: ResolveChoice;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2)
+  riddleChoice?: number;
 }
 
 export class DmDto {

@@ -32,7 +32,7 @@ export class GameController {
     @Param('id') id: string,
     @Body() body: ResolveDto,
   ): Promise<{ state: PublicGameState }> {
-    const state = await this.game.resolve(id, body.choice);
+    const state = await this.game.resolve(id, body.choice, body.riddleChoice);
     return { state };
   }
 

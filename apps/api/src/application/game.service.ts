@@ -9,6 +9,7 @@ import {
   ORACLE_COST,
   PublicGameState,
   ResolveChoice,
+  RIDDLE_COST,
   RoomEvent,
   ShopPurchaseRequest,
 } from '@dungeon-fog/shared';
@@ -45,6 +46,7 @@ import {
   onFightResolved,
   onFleeResolved,
 } from '../domain/challenge';
+import { applyRiddleAnswer, normalizeRiddle } from '../domain/riddle';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -244,11 +246,35 @@ export class GameService {
     return { state: toPublicState(session), message };
   }
 
-  async resolve(id: string, choice: ResolveChoice): Promise<PublicGameState> {
+  async resolve(
+    id: string,
+    choice: ResolveChoice,
+    riddleChoice?: number,
+  ): Promise<PublicGameState> {
     const session = this.require(id);
     const event = session.pendingEvent;
     if (!event) throw new BadRequestException('Aucun événement en cours');
     if (session.gameOver) throw new BadRequestException('Partie terminée');
+
+    if (event.type === 'RIDDLE') {
+      const meta = session.pendingRiddleMeta;
+      if (!meta) throw new BadRequestException('Énigme invalide');
+      if (riddleChoice === undefined || riddleChoice < 0 || riddleChoice > 2) {
+        throw new BadRequestException('Choisissez une réponse (0, 1 ou 2)');
+      }
+      applyRiddleAnswer(session, meta, riddleChoice);
+      session.pendingEvent = null;
+      session.pendingRiddleMeta = null;
+
+      if (session.gameOver) {
+        const { data, source } = await this.dm.askDm(session, 'EPITAPH', {});
+        session.lastSource = source;
+        appendChronicle(session, `💀 ${String(data.epitaph)}`);
+      }
+
+      this.store.save(session);
+      return toPublicState(session);
+    }
 
     let action: string = choice;
     if (choice === 'flee') {
@@ -274,7 +300,6 @@ export class GameService {
         session.doorTauntDone = true;
         appendChronicle(session, '🚪 La clé brûle. La porte t’attend.');
       }
-      // Accepter un monstre sans fuir ne compte pas ; no_flee avance sur fight only.
     }
 
     const cell = cellAt(session, session.playerX, session.playerY);
@@ -292,6 +317,7 @@ export class GameService {
         type: event.type,
       });
       if (data.line) appendChronicle(session, `🎭 ${String(data.line)}`);
+      await this.maybeOfferRiddle(session);
     }
 
     this.store.save(session);
@@ -412,6 +438,8 @@ export class GameService {
           `⚔️ Défi : ${session.challenge.title} — ${session.challenge.brief}`,
         );
       }
+    } else if (kind === 'RIDDLE') {
+      await this.startRiddle(session, { free: false });
     } else {
       const { data, source } = await this.dm.askDm(session, kind, { question });
       session.lastSource = source;
@@ -421,6 +449,44 @@ export class GameService {
 
     this.store.save(session);
     return toPublicState(session);
+  }
+
+  private async startRiddle(
+    session: ReturnType<typeof this.require>,
+    opts: { free: boolean },
+  ): Promise<void> {
+    if (session.pendingEvent) {
+      throw new BadRequestException('Résolvez l’événement en cours');
+    }
+    if (session.riddleUsedThisFloor) {
+      throw new BadRequestException('Une seule énigme par étage');
+    }
+    if (!opts.free) {
+      if (session.gold < RIDDLE_COST) throw new BadRequestException('Or insuffisant');
+      session.gold -= RIDDLE_COST;
+    } else {
+      appendChronicle(session, '🧩 Le Maître propose une énigme gratuite…');
+    }
+
+    session.riddleUsedThisFloor = true;
+    const { data, source } = await this.dm.askDm(session, 'RIDDLE', {});
+    session.lastSource = source;
+    const { publicEvent, meta } = normalizeRiddle(data);
+    session.pendingEvent = publicEvent;
+    session.pendingRiddleMeta = meta;
+    appendChronicle(session, `🧩 ${publicEvent.description}`);
+  }
+
+  private async maybeOfferRiddle(
+    session: ReturnType<typeof this.require>,
+  ): Promise<void> {
+    if (session.riddleUsedThisFloor || session.pendingEvent || session.gameOver) return;
+    if (Math.random() > 0.15) return;
+    try {
+      await this.startRiddle(session, { free: true });
+    } catch {
+      /* ignore offer failures */
+    }
   }
 
   private checkOmen(session: ReturnType<typeof this.require>, eventType: string): void {

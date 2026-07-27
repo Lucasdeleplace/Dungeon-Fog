@@ -60,6 +60,8 @@ export interface RoomEvent {
   hpChange: number;
   goldChange: number;
   keyChange: number;
+  /** Présent si type === 'RIDDLE' — jamais la bonne réponse. */
+  riddleChoices?: string[];
 }
 
 export interface GameBuffs {
@@ -103,6 +105,7 @@ export interface PublicGameState {
   buffs: GameBuffs;
   omen: { text: string; trigger: string; reward: number; done: boolean } | null;
   challenge: ChallengeState | null;
+  riddleUsedThisFloor: boolean;
   chronicle: string[];
   lastSource: string;
 }
@@ -136,6 +139,8 @@ export interface ExploreRequest {
 
 export interface ResolveRequest {
   choice: ResolveChoice;
+  /** Index 0..2 pour résoudre une énigme. */
+  riddleChoice?: number;
 }
 
 export interface DmRequest {

@@ -51,10 +51,10 @@ export const gameApi = {
       body: JSON.stringify(body),
     });
   },
-  resolve(id: string, choice: ResolveChoice): Promise<GameActionResponse> {
+  resolve(id: string, choice: ResolveChoice, riddleChoice?: number): Promise<GameActionResponse> {
     return request(`/game/${id}/resolve`, {
       method: 'POST',
-      body: JSON.stringify({ choice }),
+      body: JSON.stringify({ choice, riddleChoice }),
     });
   },
   exit(id: string): Promise<GameActionResponse> {

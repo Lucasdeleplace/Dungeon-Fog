@@ -4,8 +4,8 @@ import type { ChallengeState, PublicGameState, ResolveChoice } from '@dungeon-fo
 interface Props {
   state: PublicGameState;
   loading: boolean;
-  onResolve: (c: ResolveChoice) => void;
-  onDm: (kind: 'HINT' | 'CHAT' | 'FATE' | 'CHALLENGE', question?: string) => void;
+  onResolve: (c: ResolveChoice, riddleChoice?: number) => void;
+  onDm: (kind: 'HINT' | 'CHAT' | 'FATE' | 'CHALLENGE' | 'RIDDLE', question?: string) => void;
   onOpenShop: () => void;
   onRestart: () => void;
 }
@@ -111,7 +111,19 @@ export function MasterPanel({
       <div className="actions-zone">
         {pending ? (
           <div id="action-buttons">
-            {pending.type === 'MONSTER' ? (
+            {pending.type === 'RIDDLE' ? (
+              (pending.riddleChoices || []).map((label, idx) => (
+                <button
+                  key={`${idx}-${label}`}
+                  type="button"
+                  className="btn-action btn-continue"
+                  disabled={loading}
+                  onClick={() => onResolve('accept', idx)}
+                >
+                  {label}
+                </button>
+              ))
+            ) : pending.type === 'MONSTER' ? (
               <>
                 <button
                   type="button"
@@ -180,6 +192,20 @@ export function MasterPanel({
           onClick={() => onDm('CHALLENGE')}
         >
           Défi
+        </button>
+        <button
+          type="button"
+          className="btn-riddle"
+          disabled={
+            loading ||
+            state.gameOver ||
+            !!pending ||
+            state.riddleUsedThisFloor ||
+            state.gold < 5
+          }
+          onClick={() => onDm('RIDDLE')}
+        >
+          Énigme (5◇)
         </button>
         <button
           type="button"

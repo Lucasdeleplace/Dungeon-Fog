@@ -4,6 +4,7 @@ import { SessionState } from '../../domain/session';
 import { generateLocalRoom, localFloorTheme } from '../../domain/rules';
 import { guaranteeKeyEvent } from '../../domain/key-guarantee';
 import { localChallenge, normalizeChallenge } from '../../domain/challenge';
+import { localRiddle, normalizeRiddle } from '../../domain/riddle';
 
 export interface DmResult<T = Record<string, unknown>> {
   data: T;
@@ -177,6 +178,12 @@ Propose un défi jouable sur l'étage « ${session.floorTheme} ».
 goal ∈ explore_3 (explorer 3 cases), fight_1 (gagner 1 combat), no_flee (ne pas fuir pendant 2 rencontres).
 Format: {"title":"nom court","brief":"1 phrase claire","goal":"explore_3","reward_gold":15,"taunt":"phrase moqueuse"}`;
     }
+    if (kind === 'RIDDLE') {
+      return `${base}
+Invent une énigme jouable liée à « ${session.floorTheme} ».
+3 réponses courtes, exact UNA seule correcte (index 0..2).
+Format: {"riddle":"énigme","choices":["A","B","C"],"correct":0,"reward_gold":10,"reward_hp":0,"success":"phrase victoire","fail":"phrase échec"}`;
+    }
     return `${base}\nÉtat: ${snap}\nFormat: {"line":"..."}`;
   }
 
@@ -252,6 +259,9 @@ Format: {"title":"nom court","brief":"1 phrase claire","goal":"explore_3","rewar
         taunt: c.taunt,
       };
     }
+    if (kind === 'RIDDLE') {
+      return localRiddle(session);
+    }
     return { line: 'Le Maître observe en silence.' };
   }
 
@@ -306,6 +316,18 @@ Format: {"title":"nom court","brief":"1 phrase claire","goal":"explore_3","rewar
         goal: c.goal,
         reward_gold: c.rewardGold,
         taunt: c.taunt,
+      };
+    }
+    if (kind === 'RIDDLE') {
+      const { publicEvent, meta } = normalizeRiddle(raw);
+      return {
+        riddle: publicEvent.description,
+        choices: publicEvent.riddleChoices,
+        correct: meta.correct,
+        reward_gold: meta.rewardGold,
+        reward_hp: meta.rewardHp,
+        success: meta.success,
+        fail: meta.fail,
       };
     }
     return raw;
