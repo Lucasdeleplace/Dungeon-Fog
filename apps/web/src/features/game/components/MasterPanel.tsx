@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import type { ChallengeState, PublicGameState, ResolveChoice } from '@dungeon-fog/shared';
 
 interface Props {
@@ -30,11 +30,23 @@ export function MasterPanel({
   onRestart,
 }: Props) {
   const [chat, setChat] = useState('');
+  const [avatarPulse, setAvatarPulse] = useState(false);
   const pending = state.pendingEvent;
   const challenge =
     state.challenge && !state.challenge.done && !state.challenge.failed
       ? state.challenge
       : null;
+
+  useEffect(() => {
+    if (!state.lastWhisper) return;
+    setAvatarPulse(false);
+    const id = requestAnimationFrame(() => setAvatarPulse(true));
+    const clear = window.setTimeout(() => setAvatarPulse(false), 900);
+    return () => {
+      cancelAnimationFrame(id);
+      clearTimeout(clear);
+    };
+  }, [state.lastWhisper]);
 
   const submitChat = (e: FormEvent) => {
     e.preventDefault();
@@ -52,10 +64,15 @@ export function MasterPanel({
           ? 'Agacé'
           : 'Neutre';
 
+  const whisperText = pending?.dmWhisper || (!pending ? state.lastWhisper : null);
+
   return (
     <aside className="ai-col" aria-label="Maître du Donjon">
       <div className="ai-head">
-        <div className="ai-avatar" aria-hidden="true">
+        <div
+          className={`ai-avatar${avatarPulse ? ' is-whisper' : ''}`}
+          aria-hidden="true"
+        >
           🎭
         </div>
         <div>
@@ -105,9 +122,7 @@ export function MasterPanel({
                 state.floorMood ||
                 'Le brouillard s’étend devant vous…'}
             </p>
-            {pending?.dmWhisper ? (
-              <p id="dm-whisper">{pending.dmWhisper}</p>
-            ) : null}
+            {whisperText ? <p id="dm-whisper">{whisperText}</p> : null}
             <p id="source-badge">{state.lastSource}</p>
           </div>
         </div>

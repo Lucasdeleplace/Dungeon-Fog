@@ -6,6 +6,7 @@ import { ShopScreen } from './components/ShopScreen';
 import { BuffBar } from './components/BuffBar';
 import { isApiConfigured } from './api/client';
 import { useGameSession } from './useGameSession';
+import { useAmbientWhispers } from './useAmbientWhispers';
 
 export function GameApp() {
   const {
@@ -19,8 +20,14 @@ export function GameApp() {
     resolve,
     dm,
     purchase,
+    setState,
   } = useGameSession();
   const [shopOpen, setShopOpen] = useState(false);
+
+  useAmbientWhispers(state, {
+    paused: loading || shopOpen,
+    onState: setState,
+  });
 
   if (!state) {
     return (

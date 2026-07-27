@@ -4,6 +4,8 @@ export const ORACLE_COST = 8;
 export const RIDDLE_COST = 5;
 export const FATE_COST = 4;
 export const CHAT_COST = 2;
+export const WHISPER_MIN_MS = 25_000;
+export const WHISPER_MAX_MS = 40_000;
 
 export const ROOM_TYPES = [
   'MONSTER',
@@ -113,6 +115,7 @@ export interface PublicGameState {
   riddleUsedThisFloor: boolean;
   chronicle: string[];
   lastSource: string;
+  lastWhisper: string | null;
 }
 
 export type ChallengeGoal = 'explore_3' | 'fight_1' | 'no_flee';

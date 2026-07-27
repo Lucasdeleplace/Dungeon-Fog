@@ -7,6 +7,7 @@ import { localChallenge, normalizeChallenge } from '../../domain/challenge';
 import { localRiddle, normalizeRiddle } from '../../domain/riddle';
 import { localFork, normalizeFork } from '../../domain/fork';
 import { localBargain, normalizeBargain } from '../../domain/bargain';
+import { localWhisper, normalizeWhisper } from '../../domain/whisper';
 
 export interface DmResult<T = Record<string, unknown>> {
   data: T;
@@ -197,6 +198,12 @@ Format: {"title":"...","prompt":"1 phrase","dm_whisper":"...","choice_a":{"label
 Le joueur agonise (PV bas) dans « ${session.floorTheme} ». Propose un pacte de miséricorde.
 Format: {"title":"Pacte…","pitch":"offre claire","cost_gold":8,"heal_hp":22,"refuse_line":"phrase si refus","accept_line":"phrase si accepté","dm_whisper":"murmure"}`;
     }
+    if (kind === 'WHISPER') {
+      return `${base}
+Murmure ambiant du Maître pendant l'exploration de « ${session.floorTheme} ».
+État: ${snap}
+Format: {"whisper":"1 phrase courte (max 90 car.), inquiétante ou moqueuse"}`;
+    }
     return `${base}\nÉtat: ${snap}\nFormat: {"line":"..."}`;
   }
 
@@ -280,6 +287,9 @@ Format: {"title":"Pacte…","pitch":"offre claire","cost_gold":8,"heal_hp":22,"r
     }
     if (kind === 'BARGAIN') {
       return localBargain(session);
+    }
+    if (kind === 'WHISPER') {
+      return localWhisper(session);
     }
     return { line: 'Le Maître observe en silence.' };
   }
@@ -373,6 +383,9 @@ Format: {"title":"Pacte…","pitch":"offre claire","cost_gold":8,"heal_hp":22,"r
         accept_line: normalized.meta.acceptLine,
         dm_whisper: normalized.publicEvent.dmWhisper,
       };
+    }
+    if (kind === 'WHISPER') {
+      return { whisper: normalizeWhisper(raw) };
     }
     return raw;
   }

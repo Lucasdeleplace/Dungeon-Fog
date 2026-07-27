@@ -49,6 +49,7 @@ import {
 import { applyRiddleAnswer, normalizeRiddle } from '../domain/riddle';
 import { applyForkChoice, normalizeFork } from '../domain/fork';
 import { applyBargainChoice, normalizeBargain } from '../domain/bargain';
+import { normalizeWhisper } from '../domain/whisper';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -481,6 +482,12 @@ export class GameService {
       }
     } else if (kind === 'RIDDLE') {
       await this.startRiddle(session, { free: false });
+    } else if (kind === 'WHISPER') {
+      const { data, source } = await this.dm.askDm(session, 'WHISPER', {});
+      session.lastSource = source;
+      const whisper = normalizeWhisper(data);
+      session.lastWhisper = whisper;
+      appendChronicle(session, `💨 ${whisper}`);
     } else {
       const { data, source } = await this.dm.askDm(session, kind, { question });
       session.lastSource = source;

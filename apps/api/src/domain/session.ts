@@ -72,6 +72,7 @@ export interface SessionState {
   challenge: ChallengeState | null;
   chronicle: string[];
   lastSource: string;
+  lastWhisper: string | null;
   riddleUsedThisFloor: boolean;
   bargainUsedThisFloor: boolean;
   doorTauntDone: boolean;
@@ -123,6 +124,7 @@ export function createEmptySession(id: string): SessionState {
     challenge: null,
     chronicle: [],
     lastSource: '',
+    lastWhisper: null,
     riddleUsedThisFloor: false,
     bargainUsedThisFloor: false,
     doorTauntDone: false,
@@ -203,6 +205,7 @@ export function toPublicState(session: SessionState): PublicGameState {
     riddleUsedThisFloor: session.riddleUsedThisFloor,
     chronicle: session.chronicle.slice(0, 30),
     lastSource: session.lastSource,
+    lastWhisper: session.lastWhisper,
   };
 }
 
