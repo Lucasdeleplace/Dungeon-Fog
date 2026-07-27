@@ -62,6 +62,8 @@ export interface RoomEvent {
   keyChange: number;
   /** Présent si type === 'RIDDLE' — jamais la bonne réponse. */
   riddleChoices?: string[];
+  /** Présent si type === 'FORK' — libellés seuls. */
+  forkChoices?: string[];
 }
 
 export interface GameBuffs {
@@ -141,6 +143,8 @@ export interface ResolveRequest {
   choice: ResolveChoice;
   /** Index 0..2 pour résoudre une énigme. */
   riddleChoice?: number;
+  /** Index 0|1 pour un carrefour. */
+  forkChoice?: number;
 }
 
 export interface DmRequest {

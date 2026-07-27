@@ -4,7 +4,7 @@ import type { ChallengeState, PublicGameState, ResolveChoice } from '@dungeon-fo
 interface Props {
   state: PublicGameState;
   loading: boolean;
-  onResolve: (c: ResolveChoice, riddleChoice?: number) => void;
+  onResolve: (c: ResolveChoice, riddleChoice?: number, forkChoice?: number) => void;
   onDm: (kind: 'HINT' | 'CHAT' | 'FATE' | 'CHALLENGE' | 'RIDDLE', question?: string) => void;
   onOpenShop: () => void;
   onRestart: () => void;
@@ -111,7 +111,19 @@ export function MasterPanel({
       <div className="actions-zone">
         {pending ? (
           <div id="action-buttons">
-            {pending.type === 'RIDDLE' ? (
+            {pending.type === 'FORK' ? (
+              (pending.forkChoices || []).map((label, idx) => (
+                <button
+                  key={`${idx}-${label}`}
+                  type="button"
+                  className={`btn-action ${idx === 0 ? 'btn-continue' : 'btn-loot'}`}
+                  disabled={loading}
+                  onClick={() => onResolve('accept', undefined, idx)}
+                >
+                  {label}
+                </button>
+              ))
+            ) : pending.type === 'RIDDLE' ? (
               (pending.riddleChoices || []).map((label, idx) => (
                 <button
                   key={`${idx}-${label}`}

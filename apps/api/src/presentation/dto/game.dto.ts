@@ -22,6 +22,12 @@ export class ResolveDto {
   @Min(0)
   @Max(2)
   riddleChoice?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1)
+  forkChoice?: number;
 }
 
 export class DmDto {

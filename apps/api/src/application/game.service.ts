@@ -47,6 +47,7 @@ import {
   onFleeResolved,
 } from '../domain/challenge';
 import { applyRiddleAnswer, normalizeRiddle } from '../domain/riddle';
+import { applyForkChoice, normalizeFork } from '../domain/fork';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -250,6 +251,7 @@ export class GameService {
     id: string,
     choice: ResolveChoice,
     riddleChoice?: number,
+    forkChoice?: number,
   ): Promise<PublicGameState> {
     const session = this.require(id);
     const event = session.pendingEvent;
@@ -265,6 +267,26 @@ export class GameService {
       applyRiddleAnswer(session, meta, riddleChoice);
       session.pendingEvent = null;
       session.pendingRiddleMeta = null;
+
+      if (session.gameOver) {
+        const { data, source } = await this.dm.askDm(session, 'EPITAPH', {});
+        session.lastSource = source;
+        appendChronicle(session, `💀 ${String(data.epitaph)}`);
+      }
+
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    if (event.type === 'FORK') {
+      const meta = session.pendingForkMeta;
+      if (!meta) throw new BadRequestException('Carrefour invalide');
+      if (forkChoice !== 0 && forkChoice !== 1) {
+        throw new BadRequestException('Choisissez un chemin (0 ou 1)');
+      }
+      applyForkChoice(session, meta, forkChoice);
+      session.pendingEvent = null;
+      session.pendingForkMeta = null;
 
       if (session.gameOver) {
         const { data, source } = await this.dm.askDm(session, 'EPITAPH', {});
@@ -317,7 +339,10 @@ export class GameService {
         type: event.type,
       });
       if (data.line) appendChronicle(session, `🎭 ${String(data.line)}`);
-      await this.maybeOfferRiddle(session);
+      if (choice !== 'flee') {
+        const forked = await this.maybeFork(session);
+        if (!forked) await this.maybeOfferRiddle(session);
+      }
     }
 
     this.store.save(session);
@@ -449,6 +474,21 @@ export class GameService {
 
     this.store.save(session);
     return toPublicState(session);
+  }
+
+  private async maybeFork(
+    session: ReturnType<typeof this.require>,
+  ): Promise<boolean> {
+    if (session.gameOver || session.pendingEvent) return false;
+    if (Math.random() > 0.28) return false;
+
+    const { data, source } = await this.dm.askDm(session, 'FORK', {});
+    session.lastSource = source;
+    const { publicEvent, meta } = normalizeFork(data);
+    session.pendingEvent = publicEvent;
+    session.pendingForkMeta = meta;
+    appendChronicle(session, `🛤️ ${publicEvent.title} — ${publicEvent.description}`);
+    return true;
   }
 
   private async startRiddle(

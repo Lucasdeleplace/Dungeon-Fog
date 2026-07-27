@@ -5,6 +5,7 @@ import { generateLocalRoom, localFloorTheme } from '../../domain/rules';
 import { guaranteeKeyEvent } from '../../domain/key-guarantee';
 import { localChallenge, normalizeChallenge } from '../../domain/challenge';
 import { localRiddle, normalizeRiddle } from '../../domain/riddle';
+import { localFork, normalizeFork } from '../../domain/fork';
 
 export interface DmResult<T = Record<string, unknown>> {
   data: T;
@@ -184,6 +185,12 @@ Invent une énigme jouable liée à « ${session.floorTheme} ».
 3 réponses courtes, exact UNA seule correcte (index 0..2).
 Format: {"riddle":"énigme","choices":["A","B","C"],"correct":0,"reward_gold":10,"reward_hp":0,"success":"phrase victoire","fail":"phrase échec"}`;
     }
+    if (kind === 'FORK') {
+      return `${base}
+Carrefour narratif dans « ${session.floorTheme} ».
+Propose 2 choix avec effets: gold|heal|damage|curse et value numérique.
+Format: {"title":"...","prompt":"1 phrase","dm_whisper":"...","choice_a":{"label":"...","effect":"gold","value":8,"result":"phrase"},"choice_b":{"label":"...","effect":"damage","value":12,"result":"phrase"}}`;
+    }
     return `${base}\nÉtat: ${snap}\nFormat: {"line":"..."}`;
   }
 
@@ -262,6 +269,9 @@ Format: {"riddle":"énigme","choices":["A","B","C"],"correct":0,"reward_gold":10
     if (kind === 'RIDDLE') {
       return localRiddle(session);
     }
+    if (kind === 'FORK') {
+      return localFork();
+    }
     return { line: 'Le Maître observe en silence.' };
   }
 
@@ -328,6 +338,16 @@ Format: {"riddle":"énigme","choices":["A","B","C"],"correct":0,"reward_gold":10
         reward_hp: meta.rewardHp,
         success: meta.success,
         fail: meta.fail,
+      };
+    }
+    if (kind === 'FORK') {
+      const { publicEvent, meta } = normalizeFork(raw);
+      return {
+        title: publicEvent.title,
+        prompt: publicEvent.description,
+        dm_whisper: publicEvent.dmWhisper,
+        choice_a: meta.a,
+        choice_b: meta.b,
       };
     }
     return raw;

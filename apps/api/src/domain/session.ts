@@ -18,6 +18,18 @@ export interface PendingRiddleMeta {
   fail: string;
 }
 
+export interface PendingForkOption {
+  label: string;
+  effect: 'gold' | 'heal' | 'damage' | 'curse';
+  value: number;
+  result: string;
+}
+
+export interface PendingForkMeta {
+  a: PendingForkOption;
+  b: PendingForkOption;
+}
+
 export interface SessionState {
   id: string;
   floor: number;
@@ -40,6 +52,8 @@ export interface SessionState {
   pendingEvent: RoomEvent | null;
   /** Réponse correcte d’énigme — jamais exposée au client. */
   pendingRiddleMeta: PendingRiddleMeta | null;
+  /** Effets du carrefour — jamais exposés au client. */
+  pendingForkMeta: PendingForkMeta | null;
   keySpawned: boolean;
   oracleUsedThisFloor: boolean;
   roomsExplored: number;
@@ -89,6 +103,7 @@ export function createEmptySession(id: string): SessionState {
     gameOver: false,
     pendingEvent: null,
     pendingRiddleMeta: null,
+    pendingForkMeta: null,
     keySpawned: false,
     oracleUsedThisFloor: false,
     roomsExplored: 0,
@@ -113,6 +128,7 @@ export function initFloorGrid(session: SessionState): void {
   session.keySpawned = false;
   session.pendingEvent = null;
   session.pendingRiddleMeta = null;
+  session.pendingForkMeta = null;
   session.gameOver = false;
   session.oracleUsedThisFloor = false;
   session.riddleUsedThisFloor = false;
