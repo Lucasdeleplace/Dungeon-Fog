@@ -1,0 +1,70 @@
+/* Compléments grille pour le port React (cells en boutons) */
+#grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.45rem;
+}
+
+.cell {
+  aspect-ratio: 1;
+  border-radius: 10px;
+  border: 1px solid var(--line, #2a3545);
+  background: #0f1520;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 1.35rem;
+  padding: 0;
+}
+
+.cell:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.cell.fog {
+  background: linear-gradient(160deg, #121926, #0b1018);
+}
+
+.cell.reachable:not(:disabled) {
+  outline: 2px solid rgba(255, 200, 87, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 200, 87, 0.2);
+}
+
+.cell.player {
+  border-color: rgba(255, 200, 87, 0.7);
+}
+
+.cell.exit.revealed {
+  border-color: rgba(120, 180, 220, 0.5);
+}
+
+#app {
+  display: none;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+#app.is-live {
+  display: flex;
+}
+
+#start-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+}
+
+#gameover-screen {
+  display: none;
+}
+
+#gameover-screen.is-open {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(8, 11, 16, 0.92);
+}

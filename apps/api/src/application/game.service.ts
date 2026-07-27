@@ -1,0 +1,311 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  DmKind,
+  ExploreRequest,
+  ORACLE_COST,
+  PublicGameState,
+  ResolveChoice,
+  RoomEvent,
+} from '@dungeon-fog/shared';
+import { v4 as uuid } from 'uuid';
+import {
+  appendChronicle,
+  cellAt,
+  clamp,
+  createEmptySession,
+  initFloorGrid,
+  isAdjacent,
+  toPublicState,
+} from '../domain/session';
+import {
+  adjustMood,
+  applyRoomChanges,
+} from '../domain/rules';
+import { ensureKeyReachable } from '../domain/key-guarantee';
+import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
+import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
+
+@Injectable()
+export class GameService {
+  constructor(
+    private readonly store: InMemoryGameStore,
+    private readonly dm: GeminiDmAdapter,
+  ) {}
+
+  async createSession(): Promise<PublicGameState> {
+    this.dm.resetCircuitBreaker();
+    const session = createEmptySession(uuid());
+    initFloorGrid(session);
+
+    const { data, source, online } = await this.dm.askDm(session, 'FLOOR', {
+      floor: session.floor,
+    });
+    session.floorTheme = String(data.theme || 'Donjon');
+    session.floorEmoji = String(data.emoji || '🏰');
+    session.floorMood = String(data.mood || '');
+    session.floorThreat = String(data.threat || '');
+    session.lastSource = source;
+    session.omen = {
+      text: String(data.omen || 'Un présage trouble l’air.'),
+      trigger: String(data.omen_trigger || 'TREASURE'),
+      reward: Number(data.omen_reward_gold) || 12,
+      done: false,
+    };
+    session.memory.themes.push(session.floorTheme);
+    appendChronicle(session, `${session.floorEmoji} Bienvenue dans « ${session.floorTheme} ».`);
+    appendChronicle(session, session.floorMood);
+    appendChronicle(session, `⚠ ${session.floorThreat}`);
+    appendChronicle(session, `🔮 Présage : ${session.omen.text}`);
+    if (!online) appendChronicle(session, `Mode spectral : ${source}`);
+
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  getSession(id: string): PublicGameState {
+    return toPublicState(this.require(id));
+  }
+
+  async explore(id: string, body: ExploreRequest): Promise<PublicGameState> {
+    const session = this.require(id);
+    if (session.gameOver) throw new BadRequestException('Partie terminée');
+    if (session.pendingEvent) throw new BadRequestException('Résolvez l’événement en cours');
+
+    const { x, y } = body;
+    const cell = cellAt(session, x, y);
+    if (!cell) throw new BadRequestException('Case invalide');
+
+    const isPlayer = session.playerX === x && session.playerY === y;
+    if (isPlayer && cell.type === 'EXIT') {
+      return this.exitFloor(id);
+    }
+
+    if (cell.revealed) {
+      if (!isAdjacent(session.playerX, session.playerY, x, y) && !isPlayer) {
+        throw new BadRequestException('Case non adjacente');
+      }
+      session.playerX = x;
+      session.playerY = y;
+      session.exploreStreak = 0;
+      if (cell.type === 'EXIT') return this.exitFloor(id);
+      if (!cell.eventApplied && cell.type && cell.type !== 'START') {
+        const pending: RoomEvent = {
+          type: cell.type as RoomEvent['type'],
+          title: cell.title || 'Découverte',
+          emoji: cell.emoji || '🗝️',
+          description: cell.description || '',
+          dmWhisper: cell.dmWhisper || '',
+          hpChange: 0,
+          goldChange: 0,
+          keyChange: cell.type === 'KEY' ? 1 : 0,
+        };
+        session.pendingEvent = pending;
+        this.store.save(session);
+        return toPublicState(session);
+      }
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    if (!isAdjacent(session.playerX, session.playerY, x, y)) {
+      throw new BadRequestException('Case non adjacente');
+    }
+
+    const { event, source } = await this.dm.generateRoom(session, x, y);
+    session.lastSource = source;
+    cell.revealed = true;
+    session.playerX = x;
+    session.playerY = y;
+    session.roomsExplored += 1;
+    session.exploreStreak += 1;
+    session.pendingEvent = event;
+    cell.type = event.type as typeof cell.type;
+    cell.emoji = event.emoji;
+    cell.title = event.title;
+    cell.description = event.description;
+    cell.dmWhisper = event.dmWhisper;
+    appendChronicle(session, `${event.emoji} ${event.title} — ${event.description}`);
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  async resolve(id: string, choice: ResolveChoice): Promise<PublicGameState> {
+    const session = this.require(id);
+    const event = session.pendingEvent;
+    if (!event) throw new BadRequestException('Aucun événement en cours');
+    if (session.gameOver) throw new BadRequestException('Partie terminée');
+
+    let action: string = choice;
+    if (choice === 'flee') {
+      if (session.buffs.nextFleeFree) {
+        session.buffs.nextFleeFree = false;
+        appendChronicle(session, '💨 Fuite sans dégâts.');
+      } else {
+        applyRoomChanges(session, event, { fleeMultiplier: 0.4 });
+      }
+      adjustMood(session, 'flee', event.type);
+    } else if (choice === 'fight') {
+      applyRoomChanges(session, event, { isFight: true });
+      adjustMood(session, 'fight', event.type);
+      this.checkOmen(session, event.type);
+    } else {
+      applyRoomChanges(session, event);
+      if (event.type === 'KEY') action = 'key';
+      adjustMood(session, action, event.type);
+      this.checkOmen(session, event.type);
+      if (event.type === 'KEY' && !session.doorTauntDone) {
+        session.doorTauntDone = true;
+        appendChronicle(session, '🚪 La clé brûle. La porte t’attend.');
+      }
+    }
+
+    const cell = cellAt(session, session.playerX, session.playerY);
+    if (cell) cell.eventApplied = true;
+    session.pendingEvent = null;
+
+    if (session.gameOver) {
+      const { data, source } = await this.dm.askDm(session, 'EPITAPH', {});
+      session.lastSource = source;
+      appendChronicle(session, `💀 ${String(data.epitaph)}`);
+    } else {
+      const { data } = await this.dm.askDm(session, 'NARRATION', {
+        action,
+        title: event.title,
+        type: event.type,
+      });
+      if (data.line) appendChronicle(session, `🎭 ${String(data.line)}`);
+    }
+
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  async exitFloor(id: string): Promise<PublicGameState> {
+    const session = this.require(id);
+    if (session.keys < 1) {
+      appendChronicle(session, '🚪 La porte refuse. Il faut une clé.');
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    const { data, source } = await this.dm.askDm(session, 'VERDICT', {});
+    session.lastSource = source;
+    const bonus = Number(data.bonus_gold) || 10;
+    session.gold += bonus;
+    const title = String(data.title || 'Survivant');
+    session.legendTitle = title;
+    session.memory.titles.push(title);
+    appendChronicle(
+      session,
+      `📜 « ${title} » — ${String(data.verdict)} (+${bonus}◇)`,
+    );
+
+    session.floor += 1;
+    session.hp = clamp(session.hp + 20, 0, session.maxHp);
+    session.armor = Math.min(session.armor + 1, 10);
+    initFloorGrid(session);
+
+    const floor = await this.dm.askDm(session, 'FLOOR', { floor: session.floor });
+    session.floorTheme = String(floor.data.theme || 'Donjon');
+    session.floorEmoji = String(floor.data.emoji || '🏰');
+    session.floorMood = String(floor.data.mood || '');
+    session.floorThreat = String(floor.data.threat || '');
+    session.omen = {
+      text: String(floor.data.omen || 'Un présage…'),
+      trigger: String(floor.data.omen_trigger || 'TREASURE'),
+      reward: Number(floor.data.omen_reward_gold) || 12,
+      done: false,
+    };
+    session.memory.themes.push(session.floorTheme);
+    appendChronicle(session, `${session.floorEmoji} « ${session.floorTheme} »`);
+    appendChronicle(session, `🔮 ${session.omen.text}`);
+
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  async dmAction(
+    id: string,
+    kind: DmKind,
+    question?: string,
+  ): Promise<PublicGameState> {
+    const session = this.require(id);
+    if (session.gameOver && kind !== 'EPITAPH') {
+      throw new BadRequestException('Partie terminée');
+    }
+
+    if (kind === 'HINT') {
+      if (session.oracleUsedThisFloor) throw new BadRequestException('Oracle déjà utilisé');
+      if (session.gold < ORACLE_COST) throw new BadRequestException('Or insuffisant');
+      session.gold -= ORACLE_COST;
+      session.oracleUsedThisFloor = true;
+      const { data, source } = await this.dm.askDm(session, 'HINT', {});
+      session.lastSource = source;
+      appendChronicle(session, `🔮 ${String(data.hint)}`);
+    } else if (kind === 'CHAT') {
+      if (session.gold < 2) throw new BadRequestException('Or insuffisant');
+      session.gold -= 2;
+      const { data, source } = await this.dm.askDm(session, 'CHAT', { question });
+      session.lastSource = source;
+      appendChronicle(session, `🗣️ ${question}`);
+      appendChronicle(session, `🎭 ${String(data.reply)}`);
+    } else if (kind === 'FATE') {
+      if (session.gold < 4) throw new BadRequestException('Or insuffisant');
+      session.gold -= 4;
+      const { data, source } = await this.dm.askDm(session, 'FATE', {});
+      session.lastSource = source;
+      const effect = String(data.effect || 'gold');
+      const value = Number(data.value) || 8;
+      if (effect === 'gold') session.gold += value;
+      else if (effect === 'heal') session.hp = clamp(session.hp + value, 0, session.maxHp);
+      else if (effect === 'damage') {
+        session.hp = clamp(session.hp - value, 0, session.maxHp);
+        if (session.hp <= 0) session.gameOver = true;
+      } else if (effect === 'curse') session.buffs.nextTrapAmp = true;
+      else if (effect === 'reveal') {
+        for (const c of session.cells) {
+          if (
+            !c.revealed &&
+            isAdjacent(session.playerX, session.playerY, c.x, c.y)
+          ) {
+            c.revealed = true;
+            c.type = 'EMPTY';
+            c.emoji = '👁️';
+            c.title = 'Zone entrevue';
+            c.description = 'Révélée par les dés.';
+            c.eventApplied = true;
+          }
+        }
+        ensureKeyReachable(session);
+      }
+      appendChronicle(session, `🎲 ${String(data.title || 'Destin')} — ${String(data.line || '')}`);
+    } else {
+      const { data, source } = await this.dm.askDm(session, kind, { question });
+      session.lastSource = source;
+      const line = String(data.line || data.reply || data.whisper || JSON.stringify(data));
+      appendChronicle(session, `🎭 ${line}`);
+    }
+
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  private checkOmen(session: ReturnType<typeof this.require>, eventType: string): void {
+    const o = session.omen;
+    if (!o || o.done) return;
+    if (eventType !== o.trigger) return;
+    o.done = true;
+    session.gold += o.reward;
+    appendChronicle(session, `✨ Présage accompli ! +${o.reward}◇`);
+  }
+
+  private require(id: string) {
+    const session = this.store.get(id);
+    if (!session) throw new NotFoundException('Session introuvable');
+    return session;
+  }
+}

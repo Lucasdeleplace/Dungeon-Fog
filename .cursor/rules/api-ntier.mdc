@@ -1,0 +1,32 @@
+---
+description: NestJS n-tier — dépendances entre couches API
+globs: apps/api/**/*
+alwaysApply: false
+---
+
+# API n-tier
+
+Couches (dépendances **uniquement vers le bas**) :
+
+1. `presentation/` — controllers, DTOs, validation HTTP
+2. `application/` — use cases / services d’orchestration
+3. `domain/` — règles pures
+4. `infrastructure/` — Gemini, store, I/O
+
+```typescript
+// ❌ BAD — logique métier dans le controller
+@Post(':id/explore')
+explore() {
+  session.hp -= 10; // non
+}
+
+// ✅ GOOD — déléguer au use case
+@Post(':id/explore')
+explore(@Param('id') id: string, @Body() dto: ExploreDto) {
+  return this.game.explore(id, dto);
+}
+```
+
+- Controllers : pas d’accès direct au store ni à Gemini.
+- Application : orchestre domain + ports infrastructure.
+- Nouveaux endpoints sous `/api/game/...`, DTOs avec `class-validator`.

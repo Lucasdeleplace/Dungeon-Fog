@@ -1,0 +1,25 @@
+---
+description: Domaine pur — pas d’I/O dans domain/
+globs: apps/api/src/domain/**/*
+alwaysApply: false
+---
+
+# Domaine pur
+
+- Pas d’imports NestJS, `fetch`, `fs`, React, ni UUID réseau.
+- Fonctions pures / mutateurs de `SessionState` testables sans serveur.
+- Entrées/sorties via types `@dungeon-fog/shared` ou types domain locaux.
+
+```typescript
+// ❌ BAD
+import { Injectable } from '@nestjs/common';
+await fetch('https://generativelanguage.googleapis.com/...');
+
+// ✅ GOOD
+export function applyRoomChanges(session: SessionState, event: RoomEvent): void {
+  session.hp = clamp(session.hp + event.hpChange, 0, session.maxHp);
+}
+```
+
+- Garantie clé (`needsKey`, `guaranteeKeyEvent`) reste dans le domaine.
+- Toute I/O Gemini → `infrastructure/gemini`.

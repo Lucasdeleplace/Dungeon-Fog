@@ -1,0 +1,15 @@
+{
+  "name": "dungeon-fog",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "pnpm --filter @dungeon-fog/shared build && pnpm -r --parallel --filter @dungeon-fog/api --filter @dungeon-fog/web run dev",
+    "dev:api": "pnpm --filter @dungeon-fog/shared build && pnpm --filter @dungeon-fog/api dev",
+    "dev:web": "pnpm --filter @dungeon-fog/web dev",
+    "build": "pnpm --filter @dungeon-fog/shared build && pnpm --filter @dungeon-fog/api build && pnpm --filter @dungeon-fog/web build",
+    "lint": "pnpm -r run lint --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules
+.git
+legacy
+apps/web
+.cursor
+*.md
+.env
+apps/api/.env
+dist

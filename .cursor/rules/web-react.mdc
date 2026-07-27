@@ -1,0 +1,21 @@
+---
+description: React web — features, pas de règles métier
+globs: apps/web/**/*
+alwaysApply: false
+---
+
+# Frontend React
+
+- Organiser par `features/game/` (UI + hooks + client API).
+- **Pas** de règles de combat / clé / or dans les composants — appeler `gameApi`.
+- State UI via hooks (`useGameSession`) ; source de vérité = `PublicGameState` API.
+- Styles : réutiliser `styles/game.css` ; éviter une refonte visuelle non demandée.
+- Proxy Vite `/api` → Nest (`localhost:3000`).
+
+```tsx
+// ❌ BAD
+if (cell.type === 'MONSTER') state.hp -= 12;
+
+// ✅ GOOD
+await gameApi.resolve(sessionId, 'fight');
+```

@@ -1,0 +1,12 @@
+---
+description: packages/shared — types et constantes uniquement
+globs: packages/shared/**/*
+alwaysApply: false
+---
+
+# Shared
+
+- Uniquement types TypeScript, constantes, unions (`DmKind`, `RoomEvent`, DTOs).
+- **Aucun** side effect, pas de `fetch`, pas de logique de jeu.
+- Changements de contrat API : mettre à jour shared **puis** api + web.
+- Build : `pnpm --filter @dungeon-fog/shared build` avant l’api si besoin.

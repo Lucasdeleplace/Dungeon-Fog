@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dungeon Fog — AI Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="js/tailwind-config.js"></script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- Accueil -->
+  <div id="start-screen">
+    <div class="start-card">
+      <h1>Dungeon <span>Fog</span></h1>
+      <p class="lead">
+        Le Maître IA invente l’étage, lance les dés, propose des pactes,
+        se souvient de votre légende… et attend la clé.
+      </p>
+      <label for="api-key-input">Clé API Gemini</label>
+      <input id="api-key-input" type="password" autocomplete="off" placeholder="Optionnel — sinon Maître Spectral local" />
+      <p class="hint">En cas d’erreur API, la partie continue en narration locale.</p>
+      <button id="btn-start" type="button">Commencer l’exploration</button>
+    </div>
+  </div>
+
+  <!-- Game Over -->
+  <div id="gameover-screen">
+    <div style="text-align:center">
+      <h2>Vous êtes mort</h2>
+      <p id="gameover-msg">Vos PV sont tombés à zéro…</p>
+      <button id="btn-restart" type="button">Recommencer</button>
+    </div>
+  </div>
+
+  <!-- Jeu : Carte + Maître IA -->
+  <div id="app">
+    <header class="topbar">
+      <div>
+        <div class="brand">Dungeon <em>Fog</em></div>
+        <span id="floor-label">Étage 1</span>
+      </div>
+      <div class="stats" id="hp-block">
+        <div class="hp-box">
+          <div class="row"><span>Vitalité</span><span id="hp-text">100/100</span></div>
+          <div class="hp-track"><div id="hp-bar" class="hp-bar-fill"></div></div>
+        </div>
+        <div id="float-anchor"></div>
+        <div id="gold-stat" class="stat">◇ <b id="gold-text">0</b></div>
+        <div id="key-stat" class="stat">🔑 <b id="key-text">0</b></div>
+        <div id="armor-stat" class="stat">⛨ <b id="armor-text">0</b></div>
+      </div>
+    </header>
+
+    <div class="board">
+      <!-- Colonne carte -->
+      <section class="map-col" aria-label="Carte du donjon">
+        <div id="grid-wrap">
+          <div id="grid" role="grid" aria-label="Grille 5 sur 5"></div>
+          <div id="loading-overlay" class="loading-veil">
+            <div class="spinner"></div>
+            <p id="loading-text">Le Maître invente…</p>
+          </div>
+        </div>
+        <p class="map-hint">Cliquez une case <strong>dorée</strong> pour avancer · 🚪 en haut à droite</p>
+      </section>
+
+      <!-- Colonne Maître IA (plus large) -->
+      <aside class="ai-col" aria-label="Maître du Donjon">
+        <div class="ai-head">
+          <div class="ai-avatar" aria-hidden="true">🎭</div>
+          <div>
+            <h2>Maître du Donjon</h2>
+            <p id="dm-status">En attente de la clé Gemini…</p>
+            <div id="dm-mood-chip" class="dm-mood-chip mood-neutral" title="Humeur du Maître">
+              <span>🎭</span> <b>Neutre</b>
+            </div>
+          </div>
+        </div>
+
+        <div id="legend-chip" class="legend-chip is-hidden" aria-live="polite"></div>
+
+        <p id="dm-theme">Le Maître prépare l’étage…</p>
+
+        <div id="omen-banner" class="omen-banner is-hidden" aria-live="polite"></div>
+        <div id="challenge-banner" class="challenge-banner is-hidden" aria-live="polite"></div>
+
+        <div id="ai-thinking" class="ai-thinking" aria-live="polite">
+          <div class="spinner" style="width:1rem;height:1rem;border-width:2px"></div>
+          <span id="ai-thinking-text">Le Maître réfléchit…</span>
+        </div>
+
+        <div class="speech">
+          <div id="event-panel" class="log-enter">
+            <div id="event-emoji">🧙‍♂️</div>
+            <div>
+              <h3 id="event-title">Entrée</h3>
+              <p id="event-desc">Le brouillard s’étend devant vous…</p>
+              <p id="dm-whisper" class="hidden"></p>
+              <p id="source-badge"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions-zone">
+          <p id="actions-idle">Explorez une case allumée sur la carte →</p>
+          <div id="action-buttons"></div>
+        </div>
+
+        <div class="ai-tools">
+          <button id="btn-shop" type="button" class="btn-shop">Boutique</button>
+          <button id="btn-oracle" type="button">Oracle (8◇)</button>
+          <button id="btn-challenge" type="button" class="btn-challenge">Défi IA</button>
+          <button id="btn-riddle" type="button" class="btn-riddle">Énigme (5◇)</button>
+          <button id="btn-fate" type="button" class="btn-fate">Dés (4◇)</button>
+        </div>
+
+        <div class="dm-chat">
+          <input id="dm-chat-input" type="text" maxlength="160" autocomplete="off" placeholder="Parler au Maître…" />
+          <button id="btn-dm-chat" type="button">Dire (2◇)</button>
+        </div>
+
+        <div id="buff-bar" class="buff-bar" aria-label="Effets actifs"></div>
+
+        <div class="chronicle-wrap">
+          <h3>Chronique du Maître</h3>
+          <div id="dm-chronicle" aria-live="polite"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="foot">
+      <label>
+        Clé API
+        <input id="api-key-header" type="password" placeholder="Gemini…" />
+      </label>
+      <span>L’IA invente, juge, murmure, énigmatise et se souvient de vous</span>
+    </footer>
+  </div>
+
+  <!-- Boutique -->
+  <div id="shop-screen" class="shop-screen" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+    <div class="shop-panel">
+      <header class="shop-head">
+        <div>
+          <h2 id="shop-title">Boutique du donjon</h2>
+          <p>Votre or : <strong id="shop-gold">0</strong>◇</p>
+        </div>
+        <button id="shop-close" type="button" class="btn-action btn-ghost">Fermer</button>
+      </header>
+      <div id="shop-list" class="shop-list"></div>
+    </div>
+  </div>
+
+  <script src="js/constants.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/drama.js"></script>
+  <script src="js/shop.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

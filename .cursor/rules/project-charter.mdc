@@ -1,0 +1,15 @@
+---
+description: Charte projet Dungeon Fog — monorepo n-tier
+alwaysApply: true
+---
+
+# Charte projet
+
+- Monorepo pnpm : `apps/web` (React), `apps/api` (NestJS n-tier), `packages/shared` (types).
+- Répondre à l’utilisateur en **français**.
+- `legacy/` = prototype HTML/JS **en lecture seule** — ne pas l’étendre ; porter vers api/web.
+- **Jamais** de `GEMINI_API_KEY` dans le front ou le repo commit. Uniquement `apps/api/.env` / secrets hébergeur.
+- Prod : front GitHub Pages + API externe (`VITE_API_URL`, `CORS_ORIGINS`). Voir README.
+- Les règles de jeu vivent dans `apps/api/src/domain`. Le web affiche l’état renvoyé par l’API.
+- Préférer des changements ciblés, typés, sans refonte visuelle non demandée.
+- Scripts : `pnpm dev` / `pnpm dev:api` / `pnpm dev:web` / `pnpm build`.
