@@ -15,7 +15,7 @@ export function useAmbientWhispers(
   onStateRef.current = opts.onState;
 
   const sessionId = state?.id ?? null;
-  const gameOver = state?.gameOver ?? true;
+  const gameOver = state?.gameOver || state?.victory || !state;
 
   useEffect(() => {
     if (!sessionId || gameOver) return;

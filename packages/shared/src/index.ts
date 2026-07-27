@@ -7,6 +7,26 @@ export const CHAT_COST = 2;
 export const WHISPER_MIN_MS = 25_000;
 export const WHISPER_MAX_MS = 40_000;
 
+/** Campagne « Trahison du Maître » */
+export const CAMPAIGN_FLOORS = 8;
+export const MINIBOSS_FLOOR = 4;
+export const FINAL_BOSS_FLOOR = 8;
+
+export type CampaignArc = 'guide' | 'fissure' | 'hostile' | 'antre';
+
+export type BossKind = 'MINIBOSS' | 'BOSS';
+
+export interface BossPublicState {
+  kind: BossKind;
+  title: string;
+  emoji: string;
+  phase: number;
+  maxPhases: number;
+  hp: number;
+  maxHp: number;
+  canFlee: boolean;
+}
+
 export const ROOM_TYPES = [
   'MONSTER',
   'TREASURE',
@@ -39,7 +59,11 @@ export type DmKind =
   | 'DOOR_TAUNT'
   | 'MOOD'
   | 'ALERT'
-  | 'OMEN';
+  | 'OMEN'
+  | 'BOSS'
+  | 'BOSS_PHASE'
+  | 'ENDING'
+  | 'STORY_BEAT';
 
 export interface CellState {
   x: number;
@@ -54,7 +78,13 @@ export interface CellState {
 }
 
 export interface RoomEvent {
-  type: Exclude<RoomType, 'START' | 'EXIT'> | 'FORK' | 'RIDDLE' | 'BARGAIN';
+  type:
+    | Exclude<RoomType, 'START' | 'EXIT'>
+    | 'FORK'
+    | 'RIDDLE'
+    | 'BARGAIN'
+    | 'MINIBOSS'
+    | 'BOSS';
   title: string;
   emoji: string;
   description: string;
@@ -105,6 +135,14 @@ export interface PublicGameState {
   dmMoodScore: number;
   legendTitle: string;
   gameOver: boolean;
+  victory: boolean;
+  endingText: string | null;
+  campaignFloors: number;
+  storyTitle: string;
+  storyBeat: string;
+  campaignArc: CampaignArc;
+  boss: BossPublicState | null;
+  minibossDefeated: boolean;
   busy: boolean;
   pendingEvent: RoomEvent | null;
   oracleUsedThisFloor: boolean;

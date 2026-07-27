@@ -1,4 +1,6 @@
 import {
+  CAMPAIGN_FLOORS,
+  CampaignArc,
   CellState,
   ChallengeState,
   GameBuffs,
@@ -8,7 +10,36 @@ import {
   PublicGameState,
   RoomEvent,
   DmMood,
+  type BossKind,
+  type BossPublicState,
 } from '@dungeon-fog/shared';
+import { arcForFloor, beatForFloor } from './campaign';
+
+export interface BossFightState {
+  kind: BossKind;
+  title: string;
+  emoji: string;
+  phase: number;
+  maxPhases: number;
+  hp: number;
+  maxHp: number;
+  canFlee: boolean;
+  defeated: boolean;
+}
+
+export function toBossPublic(boss: BossFightState | null): BossPublicState | null {
+  if (!boss || boss.defeated) return null;
+  return {
+    kind: boss.kind,
+    title: boss.title,
+    emoji: boss.emoji,
+    phase: boss.phase,
+    maxPhases: boss.maxPhases,
+    hp: boss.hp,
+    maxHp: boss.maxHp,
+    canFlee: boss.canFlee,
+  };
+}
 
 export interface PendingRiddleMeta {
   correct: number;
@@ -56,6 +87,13 @@ export interface SessionState {
   dmMoodScore: number;
   legendTitle: string;
   gameOver: boolean;
+  victory: boolean;
+  endingText: string | null;
+  storyTitle: string;
+  storyBeat: string;
+  campaignArc: CampaignArc;
+  boss: BossFightState | null;
+  minibossDefeated: boolean;
   pendingEvent: RoomEvent | null;
   /** Réponse correcte d’énigme — jamais exposée au client. */
   pendingRiddleMeta: PendingRiddleMeta | null;
@@ -110,6 +148,14 @@ export function createEmptySession(id: string): SessionState {
     dmMoodScore: 0,
     legendTitle: '',
     gameOver: false,
+    victory: false,
+    endingText: null,
+    storyTitle: 'Le Guide',
+    storyBeat:
+      'Prisonnier. Le Maître te guide — pour mieux te briser. Descends. Survive. Vaincs-le.',
+    campaignArc: 'guide',
+    boss: null,
+    minibossDefeated: false,
     pendingEvent: null,
     pendingRiddleMeta: null,
     pendingForkMeta: null,
@@ -132,6 +178,13 @@ export function createEmptySession(id: string): SessionState {
   };
 }
 
+export function syncStoryBeat(session: SessionState): void {
+  const beat = beatForFloor(session.floor);
+  session.storyTitle = beat.title;
+  session.storyBeat = beat.line;
+  session.campaignArc = beat.arc;
+}
+
 export function initFloorGrid(session: SessionState): void {
   session.playerX = 0;
   session.playerY = 0;
@@ -142,6 +195,7 @@ export function initFloorGrid(session: SessionState): void {
   session.pendingForkMeta = null;
   session.pendingBargainMeta = null;
   session.gameOver = false;
+  session.boss = null;
   session.oracleUsedThisFloor = false;
   session.riddleUsedThisFloor = false;
   session.bargainUsedThisFloor = false;
@@ -151,6 +205,7 @@ export function initFloorGrid(session: SessionState): void {
   session.omen = null;
   session.challenge = null;
   session.cells = [];
+  syncStoryBeat(session);
 
   for (let y = 0; y < GRID_SIZE; y++) {
     for (let x = 0; x < GRID_SIZE; x++) {
@@ -195,6 +250,14 @@ export function toPublicState(session: SessionState): PublicGameState {
     dmMoodScore: session.dmMoodScore,
     legendTitle: session.legendTitle,
     gameOver: session.gameOver,
+    victory: session.victory,
+    endingText: session.endingText,
+    campaignFloors: CAMPAIGN_FLOORS,
+    storyTitle: session.storyTitle,
+    storyBeat: session.storyBeat,
+    campaignArc: session.campaignArc || arcForFloor(session.floor),
+    boss: toBossPublic(session.boss),
+    minibossDefeated: session.minibossDefeated,
     busy: false,
     pendingEvent: session.pendingEvent,
     oracleUsedThisFloor: session.oracleUsedThisFloor,

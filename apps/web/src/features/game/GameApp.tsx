@@ -37,8 +37,11 @@ export function GameApp() {
             Dungeon <span>Fog</span>
           </h1>
           <p className="lead">
-            Le Maître IA invente chaque étage, commente vos pas et juge vos choix.
-            Explorez la grille, trouvez la clé, sortez vivant.
+            Descends. Vaincs le Maître. Échappe-toi.
+          </p>
+          <p className="hint">
+            Campagne à 8 étages — le Maître te guide pour mieux te briser.
+            Mini-boss à l’étage 4, confrontation finale à l’étage 8.
           </p>
           <p className="hint">
             Sans clé Gemini côté serveur, la partie continue avec le Maître Spectral.
@@ -76,11 +79,25 @@ export function GameApp() {
 
   return (
     <div id="app" className="is-live">
-      {state.gameOver ? (
+      {state.victory ? (
+        <div id="victory-screen" className="is-open">
+          <div style={{ textAlign: 'center' }}>
+            <h2>Victoire</h2>
+            <p className="victory-legend">« {state.legendTitle || 'Briseur de Maîtres'} »</p>
+            <p>{state.endingText || 'Le donjon s’ouvre. Tu es libre.'}</p>
+            <button id="btn-restart-victory" type="button" onClick={() => start()}>
+              Recommencer
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {state.gameOver && !state.victory ? (
         <div id="gameover-screen" className="is-open">
           <div style={{ textAlign: 'center' }}>
             <h2>Vous êtes mort</h2>
             <p>{state.chronicle[0] || 'Vos PV sont tombés à zéro…'}</p>
+            <p className="hint">Le Maître a gagné.</p>
             <button id="btn-restart" type="button" onClick={() => start()}>
               Recommencer
             </button>
@@ -102,8 +119,11 @@ export function GameApp() {
             Dungeon <em>Fog</em>
           </div>
           <span id="floor-label">
-            Étage {state.floor}
+            Étage {state.floor} / {state.campaignFloors || 8}
             {state.floorTheme ? ` · ${state.floorTheme}` : ''}
+          </span>
+          <span className={`act-chip act-${state.campaignArc || 'guide'}`}>
+            {state.storyTitle || 'Campagne'}
           </span>
         </div>
         <div className="stats" id="hp-block">
@@ -135,7 +155,7 @@ export function GameApp() {
           <div id="grid-wrap">
             <GameGrid
               state={state}
-              disabled={loading || !!state.pendingEvent || state.gameOver}
+              disabled={loading || !!state.pendingEvent || state.gameOver || state.victory}
               onCell={(x, y) => explore(x, y)}
             />
             {loading ? (

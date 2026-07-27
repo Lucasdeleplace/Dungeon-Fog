@@ -95,6 +95,13 @@ export function MasterPanel({
         {state.floorEmoji} {state.floorTheme || 'Préparation…'}
       </p>
 
+      {state.storyBeat ? (
+        <div className="story-banner">
+          <span className="story-label">{state.storyTitle || 'Histoire'}</span>
+          <span className="story-text">{state.storyBeat}</span>
+        </div>
+      ) : null}
+
       {state.omen && !state.omen.done ? (
         <div className="omen-banner">
           <span className="omen-label">Présage</span>
@@ -176,8 +183,29 @@ export function MasterPanel({
                   {label}
                 </button>
               ))
-            ) : pending.type === 'MONSTER' ? (
+            ) : pending.type === 'MONSTER' ||
+              pending.type === 'MINIBOSS' ||
+              pending.type === 'BOSS' ? (
               <>
+                {state.boss ? (
+                  <div className="boss-bar-wrap">
+                    <div className="boss-bar-label">
+                      {state.boss.emoji} {state.boss.title} — phase {state.boss.phase}/
+                      {state.boss.maxPhases}
+                    </div>
+                    <div className="boss-hp-track">
+                      <div
+                        className="boss-hp-fill"
+                        style={{
+                          width: `${Math.max(0, (state.boss.hp / state.boss.maxHp) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="boss-hp-text">
+                      {state.boss.hp}/{state.boss.maxHp} PV
+                    </div>
+                  </div>
+                ) : null}
                 <button
                   type="button"
                   className="btn-action btn-fight"
@@ -186,14 +214,16 @@ export function MasterPanel({
                 >
                   Combattre
                 </button>
-                <button
-                  type="button"
-                  className="btn-action btn-ghost"
-                  disabled={loading}
-                  onClick={() => onResolve('flee')}
-                >
-                  Fuir
-                </button>
+                {pending.type === 'BOSS' || (state.boss && !state.boss.canFlee) ? null : (
+                  <button
+                    type="button"
+                    className="btn-action btn-ghost"
+                    disabled={loading}
+                    onClick={() => onResolve('flee')}
+                  >
+                    Fuir
+                  </button>
+                )}
               </>
             ) : pending.type === 'TREASURE' ? (
               <button
@@ -233,7 +263,7 @@ export function MasterPanel({
         <button
           type="button"
           className="btn-shop"
-          disabled={loading || state.gameOver}
+          disabled={loading || state.gameOver || state.victory}
           onClick={onOpenShop}
         >
           Boutique
@@ -241,7 +271,7 @@ export function MasterPanel({
         <button
           type="button"
           className="btn-challenge"
-          disabled={loading || state.gameOver || !!pending}
+          disabled={loading || state.gameOver || state.victory || !!pending}
           onClick={() => onDm('CHALLENGE')}
         >
           Défi
@@ -252,6 +282,7 @@ export function MasterPanel({
           disabled={
             loading ||
             state.gameOver ||
+            state.victory ||
             !!pending ||
             state.riddleUsedThisFloor ||
             state.gold < 5
@@ -263,7 +294,13 @@ export function MasterPanel({
         <button
           type="button"
           id="btn-oracle"
-          disabled={loading || state.oracleUsedThisFloor || state.gold < 8}
+          disabled={
+            loading ||
+            state.gameOver ||
+            state.victory ||
+            state.oracleUsedThisFloor ||
+            state.gold < 8
+          }
           onClick={() => onDm('HINT')}
         >
           Oracle (8◇)
@@ -271,7 +308,7 @@ export function MasterPanel({
         <button
           type="button"
           className="btn-fate"
-          disabled={loading || state.gold < 4}
+          disabled={loading || state.gameOver || state.victory || state.gold < 4}
           onClick={() => onDm('FATE')}
         >
           Dés (4◇)
@@ -284,9 +321,13 @@ export function MasterPanel({
           onChange={(e) => setChat(e.target.value)}
           maxLength={160}
           placeholder="Parler au Maître…"
-          disabled={loading || state.gold < 2}
+          disabled={loading || state.gameOver || state.victory || state.gold < 2}
         />
-        <button type="submit" id="btn-dm-chat" disabled={loading || state.gold < 2}>
+        <button
+          type="submit"
+          id="btn-dm-chat"
+          disabled={loading || state.gameOver || state.victory || state.gold < 2}
+        >
           Dire (2◇)
         </button>
       </form>
@@ -302,7 +343,7 @@ export function MasterPanel({
         </div>
       </div>
 
-      {state.gameOver ? (
+      {state.gameOver || state.victory ? (
         <button type="button" className="btn-action btn-primary" onClick={onRestart}>
           Recommencer
         </button>

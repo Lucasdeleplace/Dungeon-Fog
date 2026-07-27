@@ -4,8 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  CAMPAIGN_FLOORS,
   DmKind,
   ExploreRequest,
+  FINAL_BOSS_FLOOR,
+  MINIBOSS_FLOOR,
   ORACLE_COST,
   PublicGameState,
   ResolveChoice,
@@ -21,6 +24,7 @@ import {
   createEmptySession,
   initFloorGrid,
   isAdjacent,
+  syncStoryBeat,
   toPublicState,
 } from '../domain/session';
 import {
@@ -57,6 +61,16 @@ import {
   normalizeLine,
   shouldCommentStreak,
 } from '../domain/drama-extras';
+import {
+  introLines,
+  isBossFloor,
+  postMinibossRevelation,
+} from '../domain/campaign';
+import {
+  applyBossFight,
+  bossPendingEvent,
+  createBossFight,
+} from '../domain/boss';
 import { InMemoryGameStore } from '../infrastructure/persistence/in-memory-game.store';
 import { GeminiDmAdapter } from '../infrastructure/gemini/gemini-dm.adapter';
 
@@ -71,6 +85,11 @@ export class GameService {
     this.dm.resetCircuitBreaker();
     const session = createEmptySession(uuid());
     initFloorGrid(session);
+    syncStoryBeat(session);
+
+    for (const line of introLines()) {
+      appendChronicle(session, line);
+    }
 
     const { data, source, online } = await this.dm.askDm(session, 'FLOOR', {
       floor: session.floor,
@@ -103,7 +122,9 @@ export class GameService {
 
   async explore(id: string, body: ExploreRequest): Promise<PublicGameState> {
     const session = this.require(id);
-    if (session.gameOver) throw new BadRequestException('Partie terminée');
+    if (session.gameOver || session.victory) {
+      throw new BadRequestException('Partie terminée');
+    }
     if (session.pendingEvent) throw new BadRequestException('Résolvez l’événement en cours');
 
     const { x, y } = body;
@@ -112,7 +133,7 @@ export class GameService {
 
     const isPlayer = session.playerX === x && session.playerY === y;
     if (isPlayer && cell.type === 'EXIT') {
-      return this.exitFloor(id);
+      return this.handleExit(id);
     }
 
     if (cell.revealed) {
@@ -122,7 +143,7 @@ export class GameService {
       session.playerX = x;
       session.playerY = y;
       session.exploreStreak = 0;
-      if (cell.type === 'EXIT') return this.exitFloor(id);
+      if (cell.type === 'EXIT') return this.handleExit(id);
       if (!cell.eventApplied && cell.type && cell.type !== 'START') {
         const pending: RoomEvent = {
           type: cell.type as RoomEvent['type'],
@@ -181,7 +202,7 @@ export class GameService {
     body: ShopPurchaseRequest,
   ): Promise<{ state: PublicGameState; message: string }> {
     const session = this.require(id);
-    if (session.gameOver) throw new BadRequestException('Partie terminée');
+    if (session.gameOver || session.victory) throw new BadRequestException('Partie terminée');
 
     const item = findShopItem(body.itemId);
     if (!item) throw new BadRequestException('Article inconnu');
@@ -267,7 +288,11 @@ export class GameService {
     const session = this.require(id);
     const event = session.pendingEvent;
     if (!event) throw new BadRequestException('Aucun événement en cours');
-    if (session.gameOver) throw new BadRequestException('Partie terminée');
+    if (session.gameOver || session.victory) throw new BadRequestException('Partie terminée');
+
+    if (event.type === 'MINIBOSS' || event.type === 'BOSS') {
+      return this.resolveBoss(session, choice);
+    }
 
     if (event.type === 'RIDDLE') {
       const meta = session.pendingRiddleMeta;
@@ -376,8 +401,26 @@ export class GameService {
 
   async exitFloor(id: string): Promise<PublicGameState> {
     const session = this.require(id);
+    if (session.victory || session.gameOver) {
+      throw new BadRequestException('Partie terminée');
+    }
     if (session.keys < 1) {
       appendChronicle(session, '🚪 La porte refuse. Il faut une clé.');
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    if (isBossFloor(session.floor)) {
+      const bossCleared =
+        (session.floor === MINIBOSS_FLOOR && session.minibossDefeated) ||
+        (session.floor === FINAL_BOSS_FLOOR && session.victory);
+      if (!bossCleared) {
+        return this.startBossEncounter(session);
+      }
+    }
+
+    if (session.floor >= CAMPAIGN_FLOORS) {
+      appendChronicle(session, '🚪 Plus d’étage au-delà. Vainquez le Maître.');
       this.store.save(session);
       return toPublicState(session);
     }
@@ -395,9 +438,13 @@ export class GameService {
     );
 
     session.floor += 1;
+    if (session.floor > CAMPAIGN_FLOORS) {
+      session.floor = CAMPAIGN_FLOORS;
+    }
     session.hp = clamp(session.hp + 20, 0, session.maxHp);
     session.armor = Math.min(session.armor + 1, 10);
     initFloorGrid(session);
+    syncStoryBeat(session);
 
     const floor = await this.dm.askDm(session, 'FLOOR', { floor: session.floor });
     session.floorTheme = String(floor.data.theme || 'Donjon');
@@ -411,6 +458,169 @@ export class GameService {
       done: false,
     };
     session.memory.themes.push(session.floorTheme);
+    appendChronicle(session, `📖 ${session.storyTitle} — ${session.storyBeat}`);
+    appendChronicle(session, `${session.floorEmoji} « ${session.floorTheme} »`);
+    appendChronicle(session, `🔮 ${session.omen.text}`);
+
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  private async handleExit(id: string): Promise<PublicGameState> {
+    return this.exitFloor(id);
+  }
+
+  private async startBossEncounter(
+    session: ReturnType<typeof this.require>,
+  ): Promise<PublicGameState> {
+    if (session.boss && !session.boss.defeated) {
+      session.pendingEvent = bossPendingEvent(session.boss);
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    const boss = createBossFight(session.floor);
+    session.boss = boss;
+    session.pendingEvent = bossPendingEvent(boss);
+    appendChronicle(
+      session,
+      `${boss.emoji} Confrontation : ${boss.title} — phase ${boss.phase}/${boss.maxPhases}`,
+    );
+
+    const { data, source } = await this.dm.askDm(session, 'BOSS', {
+      kind: boss.kind,
+      title: boss.title,
+      phase: boss.phase,
+    });
+    session.lastSource = source;
+    const line = String(data.line || 'Le combat commence.');
+    appendChronicle(session, `🎭 ${line}`);
+    if (data.dm_whisper) {
+      session.lastWhisper = String(data.dm_whisper);
+    }
+
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  private async resolveBoss(
+    session: ReturnType<typeof this.require>,
+    choice: ResolveChoice,
+  ): Promise<PublicGameState> {
+    if (choice !== 'fight' && choice !== 'flee') {
+      throw new BadRequestException('Combattre ou fuir');
+    }
+
+    const bossKind = session.boss?.kind;
+    const result = applyBossFight(session, choice);
+
+    if (session.gameOver) {
+      const { data, source } = await this.dm.askDm(session, 'EPITAPH', {});
+      session.lastSource = source;
+      appendChronicle(session, `💀 ${String(data.epitaph)}`);
+      appendChronicle(session, '🎭 Le Maître a gagné.');
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    if (result.justDefeated) {
+      if (bossKind === 'MINIBOSS') {
+        appendChronicle(session, postMinibossRevelation());
+        session.lastWhisper = 'Tu as brisé un masque. Le vrai rit plus bas.';
+        const { data, source } = await this.dm.askDm(session, 'BOSS', {
+          kind: 'MINIBOSS',
+          outcome: 'defeated',
+        });
+        session.lastSource = source;
+        if (data.line) appendChronicle(session, `🎭 ${String(data.line)}`);
+        // Avance vers l’étage 5 après mini-boss
+        session.keys = Math.max(session.keys, 1);
+        this.store.save(session);
+        return this.advanceAfterBoss(session);
+      }
+
+      // Boss final vaincu
+      session.victory = true;
+      session.pendingEvent = null;
+      session.boss = null;
+      const ending = await this.dm.askDm(session, 'ENDING', {});
+      session.lastSource = ending.source;
+      const epilogue = String(
+        ending.data.epilogue ||
+          'Le donjon s’ouvre. Tu sors — libre. Le Maître n’est plus qu’un écho.',
+      );
+      const legend = String(ending.data.title || 'Briseur de Maîtres');
+      session.endingText = epilogue;
+      session.legendTitle = legend;
+      session.memory.titles.push(legend);
+      appendChronicle(session, `🏆 Victoire — « ${legend} »`);
+      appendChronicle(session, `📜 ${epilogue}`);
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    if (result.phaseChanged && session.boss) {
+      const { data, source } = await this.dm.askDm(session, 'BOSS_PHASE', {
+        kind: session.boss.kind,
+        phase: session.boss.phase,
+        title: session.boss.title,
+      });
+      session.lastSource = source;
+      if (data.line) appendChronicle(session, `🎭 ${String(data.line)}`);
+    } else if (choice === 'fight' && session.boss) {
+      const { data, source } = await this.dm.askDm(session, 'BOSS', {
+        kind: session.boss.kind,
+        phase: session.boss.phase,
+        title: session.boss.title,
+        outcome: result.message,
+      });
+      session.lastSource = source;
+      if (data.line) appendChronicle(session, `🎭 ${String(data.line)}`);
+    }
+
+    this.store.save(session);
+    return toPublicState(session);
+  }
+
+  private async advanceAfterBoss(
+    session: ReturnType<typeof this.require>,
+  ): Promise<PublicGameState> {
+    if (session.floor >= CAMPAIGN_FLOORS) {
+      this.store.save(session);
+      return toPublicState(session);
+    }
+
+    const { data, source } = await this.dm.askDm(session, 'VERDICT', {});
+    session.lastSource = source;
+    const bonus = Number(data.bonus_gold) || 15;
+    session.gold += bonus;
+    const title = String(data.title || 'Briseur de Masques');
+    session.legendTitle = title;
+    session.memory.titles.push(title);
+    appendChronicle(
+      session,
+      `📜 « ${title} » — ${String(data.verdict)} (+${bonus}◇)`,
+    );
+
+    session.floor += 1;
+    session.hp = clamp(session.hp + 20, 0, session.maxHp);
+    session.armor = Math.min(session.armor + 1, 10);
+    initFloorGrid(session);
+    syncStoryBeat(session);
+
+    const floor = await this.dm.askDm(session, 'FLOOR', { floor: session.floor });
+    session.floorTheme = String(floor.data.theme || 'Donjon');
+    session.floorEmoji = String(floor.data.emoji || '🏰');
+    session.floorMood = String(floor.data.mood || '');
+    session.floorThreat = String(floor.data.threat || '');
+    session.omen = {
+      text: String(floor.data.omen || 'Un présage…'),
+      trigger: String(floor.data.omen_trigger || 'TREASURE'),
+      reward: Number(floor.data.omen_reward_gold) || 12,
+      done: false,
+    };
+    session.memory.themes.push(session.floorTheme);
+    appendChronicle(session, `📖 ${session.storyTitle} — ${session.storyBeat}`);
     appendChronicle(session, `${session.floorEmoji} « ${session.floorTheme} »`);
     appendChronicle(session, `🔮 ${session.omen.text}`);
 
@@ -424,7 +634,7 @@ export class GameService {
     question?: string,
   ): Promise<PublicGameState> {
     const session = this.require(id);
-    if (session.gameOver && kind !== 'EPITAPH') {
+    if ((session.gameOver || session.victory) && kind !== 'EPITAPH') {
       throw new BadRequestException('Partie terminée');
     }
 

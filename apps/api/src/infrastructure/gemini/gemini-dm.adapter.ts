@@ -9,6 +9,7 @@ import { localFork, normalizeFork } from '../../domain/fork';
 import { localBargain, normalizeBargain } from '../../domain/bargain';
 import { localWhisper, normalizeWhisper } from '../../domain/whisper';
 import { localAlert, localDoorTaunt, normalizeLine } from '../../domain/drama-extras';
+import { arcPromptContext } from '../../domain/campaign';
 
 export interface DmResult<T = Record<string, unknown>> {
   data: T;
@@ -138,17 +139,20 @@ export class GeminiDmAdapter {
   ): string {
     const base =
       'Tu es le Maître du Donjon, narrateur sombre et ironique. Français. JSON strict, aucun markdown.';
-    const snap = `PV=${session.hp}/${session.maxHp}, Or=${session.gold}, Clés=${session.keys}, Étage=${session.floor}, Thème="${session.floorTheme}"`;
+    const snap = `PV=${session.hp}/${session.maxHp}, Or=${session.gold}, Clés=${session.keys}, Étage=${session.floor}/8, Thème="${session.floorTheme}"`;
+    const arc = arcPromptContext(session.floor);
 
     if (kind === 'FLOOR') {
       return `${base}
-Invente l'ambiance de l'étage ${ctx.floor ?? session.floor}.
+Invente l'ambiance de l'étage ${ctx.floor ?? session.floor} (campagne 8 étages).
+Contexte campagne: ${arc}
 État: ${snap}
 Format: {"theme":"...","emoji":"🏰","mood":"...","threat":"...","omen":"...","omen_trigger":"TREASURE|TRAP|MONSTER|HEAL|KEY","omen_reward_gold":12}`;
     }
     if (kind === 'ROOM') {
       return `${base}
 Génère UN événement de case pour "${session.floorTheme}".
+Contexte campagne: ${arc}
 État: ${snap}. Case (${ctx.x},${ctx.y}).
 type ∈ MONSTER|TREASURE|TRAP|HEAL|KEY|EMPTY
 Format: {"type":"...","title":"...","emoji":"...","description":"...","dm_whisper":"...","hp_change":0,"gold_change":0,"key_change":0}`;
@@ -156,24 +160,28 @@ Format: {"type":"...","title":"...","emoji":"...","description":"...","dm_whispe
     if (kind === 'CHAT') {
       return `${base}
 Le joueur demande: "${ctx.question}"
+Contexte campagne: ${arc}
 Format: {"reply":"..."}`;
     }
     if (kind === 'HINT') {
       return `${base}
 Oracle: un indice utile (pas la solution). État: ${snap}
+Contexte campagne: ${arc}
 Format: {"hint":"..."}`;
     }
     if (kind === 'EPITAPH') {
       return `${base}
-Épitaphe mort étage ${session.floor}. Format: {"epitaph":"..."}`;
+Épitaphe mort étage ${session.floor}/8. Le Maître a gagné. Format: {"epitaph":"..."}`;
     }
     if (kind === 'VERDICT') {
       return `${base}
-Verdict sortie étage ${session.floor} « ${session.floorTheme} ».
+Verdict sortie étage ${session.floor}/8 « ${session.floorTheme} ».
+Contexte campagne: ${arc}
 Format: {"title":"...","verdict":"...","bonus_gold":12}`;
     }
     if (kind === 'NARRATION') {
       return `${base}
+Contexte campagne: ${arc}
 Commente: ${ctx.action} / ${ctx.title}${ctx.outcome ? ` / ${ctx.outcome}` : ''}. Format: {"line":"..."}`;
     }
     if (kind === 'CHALLENGE') {
@@ -197,25 +205,54 @@ Format: {"title":"...","prompt":"1 phrase","dm_whisper":"...","choice_a":{"label
     if (kind === 'BARGAIN') {
       return `${base}
 Le joueur agonise (PV bas) dans « ${session.floorTheme} ». Propose un pacte de miséricorde.
+Contexte campagne: ${arc}
 Format: {"title":"Pacte…","pitch":"offre claire","cost_gold":8,"heal_hp":22,"refuse_line":"phrase si refus","accept_line":"phrase si accepté","dm_whisper":"murmure"}`;
     }
     if (kind === 'WHISPER') {
       return `${base}
 Murmure ambiant du Maître pendant l'exploration de « ${session.floorTheme} ».
+Contexte campagne: ${arc}
 État: ${snap}
 Format: {"whisper":"1 phrase courte (max 90 car.), inquiétante ou moqueuse"}`;
     }
     if (kind === 'ALERT') {
       return `${base}
 Le joueur est presque mort (PV bas) dans « ${session.floorTheme} ».
+Contexte campagne: ${arc}
 Format: {"line":"1 phrase urgente et cruelle du Maître"}`;
     }
     if (kind === 'DOOR_TAUNT') {
       return `${base}
 Le joueur vient d'obtenir la clé de « ${session.floorTheme} ». Moque-toi / menace la sortie.
+Contexte campagne: ${arc}
 Format: {"line":"1 phrase sur la porte et la clé"}`;
     }
-    return `${base}\nÉtat: ${snap}\nFormat: {"line":"..."}`;
+    if (kind === 'BOSS') {
+      return `${base}
+Confrontation boss. kind=${ctx.kind || session.boss?.kind}, titre=${ctx.title || session.boss?.title}, phase=${ctx.phase || session.boss?.phase}.
+Outcome: ${ctx.outcome || 'début'}.
+Contexte campagne: ${arc}
+État: ${snap}
+Format: {"line":"1-2 phrases théâtrales","dm_whisper":"murmure court"}`;
+    }
+    if (kind === 'BOSS_PHASE') {
+      return `${base}
+Nouvelle phase du boss ${ctx.title || session.boss?.title} — phase ${ctx.phase}.
+Contexte campagne: ${arc}
+Format: {"line":"révélation / taunt de phase"}`;
+    }
+    if (kind === 'ENDING') {
+      return `${base}
+Le joueur a vaincu le Maître du Donjon (étage 8). Épilogue de liberté.
+Légende: ${session.legendTitle || 'Briseur de Maîtres'}
+Format: {"title":"titre de légende court","epilogue":"2-3 phrases d'épilogue"}`;
+    }
+    if (kind === 'STORY_BEAT') {
+      return `${base}
+Beat d'histoire: ${session.storyBeat}
+Format: {"line":"variation courte du beat"}`;
+    }
+    return `${base}\nÉtat: ${snap}\nContexte: ${arc}\nFormat: {"line":"..."}`;
   }
 
   private localFor(
@@ -307,6 +344,43 @@ Format: {"line":"1 phrase sur la porte et la clé"}`;
     }
     if (kind === 'DOOR_TAUNT') {
       return localDoorTaunt(session);
+    }
+    if (kind === 'BOSS') {
+      const phase = Number(ctx.phase) || session.boss?.phase || 1;
+      const lines =
+        ctx.kind === 'MINIBOSS' || session.boss?.kind === 'MINIBOSS'
+          ? [
+              'Mon Reflet te barre la route. Brise le verre — ou reste.',
+              'Le masque ricane. Chaque coup te rapproche de moi.',
+              'Tu as brisé un reflet. Amusant. Le vrai attend plus bas.',
+            ]
+          : [
+              'Tu es descendu pour moi. Parfait. Commençons.',
+              'Le donjon pulse avec mon pouls. Encore.',
+              'Je suis le plafond, le sol, la clé. Tu ne sors pas.',
+            ];
+      return {
+        line: lines[Math.min(phase - 1, lines.length - 1)],
+        dm_whisper: phase >= 3 ? 'Plus de masque.' : 'Je te vois.',
+      };
+    }
+    if (kind === 'BOSS_PHASE') {
+      const phase = Number(ctx.phase) || 2;
+      if (session.boss?.kind === 'MINIBOSS' || ctx.kind === 'MINIBOSS') {
+        return { line: 'Le verre se fissure — et rit encore plus fort.' };
+      }
+      if (phase === 2) return { line: 'Le masque tombe. Mon vrai visage sourit.' };
+      return { line: 'Je suis le donjon. Tu n’échapperas pas.' };
+    }
+    if (kind === 'ENDING') {
+      return {
+        title: 'Briseur de Maîtres',
+        epilogue:
+          'Le Maître s’effondre en poussière de brume. Les portes s’ouvrent. Tu sors — libre, meurtri, légendaire.',
+      };
+    }
+    if (kind === 'STORY_BEAT') {
+      return { line: session.storyBeat };
     }
     return { line: 'Le Maître observe en silence.' };
   }
@@ -404,8 +478,20 @@ Format: {"line":"1 phrase sur la porte et la clé"}`;
     if (kind === 'WHISPER') {
       return { whisper: normalizeWhisper(raw) };
     }
-    if (kind === 'ALERT' || kind === 'DOOR_TAUNT' || kind === 'NARRATION') {
+    if (kind === 'ALERT' || kind === 'DOOR_TAUNT' || kind === 'NARRATION' || kind === 'BOSS_PHASE' || kind === 'STORY_BEAT') {
       return { line: normalizeLine(raw, '…') };
+    }
+    if (kind === 'BOSS') {
+      return {
+        line: normalizeLine(raw, 'Le combat continue.'),
+        dm_whisper: String(raw.dm_whisper || '').slice(0, 120),
+      };
+    }
+    if (kind === 'ENDING') {
+      return {
+        title: String(raw.title || 'Briseur de Maîtres').slice(0, 64),
+        epilogue: String(raw.epilogue || raw.line || 'Tu es libre.').slice(0, 400),
+      };
     }
     return raw;
   }

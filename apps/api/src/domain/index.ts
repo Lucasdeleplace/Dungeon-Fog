@@ -8,3 +8,5 @@ export * from './fork';
 export * from './bargain';
 export * from './whisper';
 export * from './drama-extras';
+export * from './campaign';
+export * from './boss';
